@@ -102,7 +102,9 @@ router.post("/token", jwtMiddleware, asyncHandler(async (req, res) => {
  */
 router.post("/token/refresh", jwtMiddleware, asyncHandler(async (req, res) => {
     const schema = Joi.object({
-        playfabToken: Joi.string().required()
+        playfabToken: Joi.string().required(),
+        deviceId: Joi.string().hex().length(32),
+        ageRange: Joi.string().valid("Unknown", "Child", "Teen", "Adult")
     });
 
     const {value, error} = schema.validate(req.body);
@@ -113,7 +115,7 @@ router.post("/token/refresh", jwtMiddleware, asyncHandler(async (req, res) => {
         || typeof PlayFabId !== "string" || !PlayFabId.trim()) {
         throw badGateway("PlayFab returned an invalid login response");
     }
-    const mcToken = await getMCToken(SessionTicket);
+    const mcToken = await getMCToken(SessionTicket, {deviceId: value.deviceId, ageRange: value.ageRange});
     if (typeof mcToken !== "string" || !mcToken.trim()) {
         throw badGateway("Minecraft returned an invalid token response");
     }

@@ -72,7 +72,7 @@ export function buildMCWishlistUpdatePayload(options = {}) {
     };
 }
 
-export async function getMCToken(sessionTicket) {
+export async function getMCToken(sessionTicket, {deviceId, ageRange} = {}) {
     try {
         if (!sessionTicket || typeof sessionTicket !== "string") {
             throw badRequest("SessionTicket missing/invalid");
@@ -86,7 +86,7 @@ export async function getMCToken(sessionTicket) {
             device: {
                 applicationType: "MinecraftPE",
                 memory: Math.floor(Math.random() * 1000000000000) + 1,
-                id: randomUUID(),
+                id: deviceId || randomUUID(),
                 gameVersion,
                 platform,
                 playFabTitleId,
@@ -95,6 +95,7 @@ export async function getMCToken(sessionTicket) {
                 type: platform
             }
         };
+        if (ageRange) payload.user.ageRange = ageRange;
         const res = await http.post(AUTH_BASE, payload, {
             headers: {
                 Accept: "application/json",
