@@ -62,6 +62,41 @@
   ],
   "variable": [
     {
+      "key": "gift_offer_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "gift_target_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "entity_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "gift_quote_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "gift_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "gift_amount",
+      "value": "0",
+      "type": "string"
+    },
+    {
+      "key": "gift_confirm",
+      "value": "false",
+      "type": "string"
+    },
+    {
       "key": "baseUrl",
       "value": "http://localhost:3000",
       "type": "string"
@@ -94,7 +129,25 @@
       "key": "x_redeem_token",
       "value": "",
       "type": "string",
-      "description": "Format: XBL3.0 x={uhs};{xstsToken} (Minecraft redeem relying party)"
+      "description": "Xbox purchase XSTS token issued by xLink for the configured Marketplace relying party."
+    },
+    {
+      "key": "marketplace_code",
+      "value": "",
+      "type": "string",
+      "description": "Code for one Marketplace redemption."
+    },
+    {
+      "key": "marketplace_redemption_id",
+      "value": "",
+      "type": "string",
+      "description": "Short-lived handle returned by Marketplace Lookup."
+    },
+    {
+      "key": "marketplace_receipt",
+      "value": "",
+      "type": "string",
+      "description": "Original Store receipt, JSON-escaped for the request body."
     },
     {
       "key": "sessionTicket",
@@ -361,6 +414,7 @@
                   "pm.collectionVariables.set('x_playfab_token', j.playfabToken || '');",
                   "pm.collectionVariables.set('x_redeem_token', j.redeemToken || '');",
                   "pm.collectionVariables.set('x_mc_token', j.mcToken || '');",
+                  "pm.collectionVariables.set('entity_token', j.entityToken || '');",
                   "pm.collectionVariables.set('sessionTicket', j.sessionTicket || '');",
                   "pm.collectionVariables.set('playFabId', j.playFabId || '');",
                   "pm.collectionVariables.set('sample_xuid', j.xuid || '');",
@@ -3347,6 +3401,11 @@
                 "type": "text"
               },
               {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              },
+              {
                 "key": "x-redeem-token",
                 "value": "{{x_redeem_token}}",
                 "type": "text"
@@ -3354,7 +3413,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"code\": \"SYNTHETIC-CODE\"\n}",
+              "raw": "{\n  \"code\": \"{{marketplace_code}}\",\n  \"confirm\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3371,7 +3430,7 @@
                 "lookup"
               ]
             },
-            "description": "Generated coverage request for POST /redeem/lookup. Review the endpoint-specific variables before execution."
+            "description": "Prepare a Marketplace code. Prepare may consume the code. Set marketplace_code explicitly before sending."
           },
           "event": [
             {
@@ -3379,8 +3438,12 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Returns a documented API response', function () { pm.expect(pm.response.code).to.not.equal(404); });",
-                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
+                  "pm.collectionVariables.unset('marketplace_redemption_id');",
+                  "if (pm.response.code === 200) {",
+                  "  const handle = pm.response.json().redemptionId;",
+                  "  pm.test('Returns a prepared handle', () => pm.expect(handle).to.be.a('string').and.not.empty);",
+                  "  pm.collectionVariables.set('marketplace_redemption_id', handle);",
+                  "}"
                 ]
               }
             }
@@ -3397,6 +3460,11 @@
                 "type": "text"
               },
               {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              },
+              {
                 "key": "x-redeem-token",
                 "value": "{{x_redeem_token}}",
                 "type": "text"
@@ -3404,7 +3472,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"code\": \"SYNTHETIC-CODE\"\n}",
+              "raw": "{\n  \"code\": \"{{marketplace_code}}\",\n  \"confirm\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3421,7 +3489,7 @@
                 "redeem"
               ]
             },
-            "description": "Generated coverage request for POST /redeem/redeem. Review the endpoint-specific variables before execution."
+            "description": "Prepare and claim a Marketplace code in one request. Use this independently of the prepared-handle flow."
           },
           "event": [
             {
@@ -3429,8 +3497,165 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Returns a documented API response', function () { pm.expect(pm.response.code).to.not.equal(404); });",
-                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  pm.test('Returns Marketplace transaction results', function () {",
+                  "    pm.expect(body.result.succeeded).to.be.an('array');",
+                  "    pm.expect(body.result.failed).to.be.an('array');",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /redeem/redeem (prepared handle)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              },
+              {
+                "key": "x-redeem-token",
+                "value": "{{x_redeem_token}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"redemptionId\": \"{{marketplace_redemption_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/redeem/redeem",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "redeem",
+                "redeem"
+              ]
+            },
+            "description": "Claim the handle returned by Lookup using the same account and token pair within two minutes."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  pm.test('Returns Marketplace transaction results', function () {",
+                  "    pm.expect(body.result.succeeded).to.be.an('array');",
+                  "    pm.expect(body.result.failed).to.be.an('array');",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT /redeem/receipt",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"purchaseInfo\": {\n    \"active\": true,\n    \"correlationId\": \"8bbb0441-24c8-4d4d-a016-89efeda75509\",\n    \"passSubscription\": false,\n    \"platformPurchaseId\": \"EXAMPLE\",\n    \"productSku\": \"example.sku\",\n    \"purchasePath\": -1,\n    \"receipt\": \"{{marketplace_receipt}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/redeem/receipt",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "redeem",
+                "receipt"
+              ]
+            },
+            "description": "Sync an existing Microsoft Store receipt. Replace the sample purchase metadata and receipt before sending."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  pm.test('Returns Marketplace transaction results', function () {",
+                  "    pm.expect(body.result.succeeded).to.be.an('array');",
+                  "    pm.expect(body.result.failed).to.be.an('array');",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /redeem/availability",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/redeem/availability",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "redeem",
+                "availability"
+              ]
+            },
+            "description": "Check the production Marketplace feature flag and Store layout component."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Returns visibility', () => pm.expect(pm.response.json().visible).to.be.a('boolean'));",
+                  "}"
                 ]
               }
             }
@@ -4202,6 +4427,189 @@
               }
             }
           ]
+        }
+      ]
+    },
+    {
+      "name": "19) Marketplace Gifting",
+      "item": [
+        {
+          "name": "GET /gifting/eligibility/sender",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}"
+              },
+              {
+                "key": "x-xbl-token",
+                "value": "{{x_xbl_token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/gifting/eligibility/sender?offerId={{gift_offer_id}}"
+          }
+        },
+        {
+          "name": "GET /gifting/eligibility/receiver",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}"
+              },
+              {
+                "key": "x-xbl-token",
+                "value": "{{x_xbl_token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/gifting/eligibility/receiver?offerId={{gift_offer_id}}&targetId={{gift_target_id}}"
+          }
+        },
+        {
+          "name": "GET /gifting/balance",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}"
+              },
+              {
+                "key": "x-xbl-token",
+                "value": "{{x_xbl_token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/gifting/balance"
+          }
+        },
+        {
+          "name": "POST /gifting/offer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/gifting/offer",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"offerId\": \"{{gift_offer_id}}\",\n  \"entityToken\": \"{{entity_token}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /gifting/prepare",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}"
+              },
+              {
+                "key": "x-xbl-token",
+                "value": "{{x_xbl_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/gifting/prepare",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"offerId\": \"{{gift_offer_id}}\",\n  \"targetId\": \"{{gift_target_id}}\",\n  \"entityToken\": \"{{entity_token}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /gifting/send",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}"
+              },
+              {
+                "key": "x-xbl-token",
+                "value": "{{x_xbl_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/gifting/send",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"offerId\": \"{{gift_offer_id}}\",\n  \"targetId\": \"{{gift_target_id}}\",\n  \"entityToken\": \"{{entity_token}}\",\n  \"quoteId\": \"{{gift_quote_id}}\",\n  \"amount\": {{gift_amount}},\n  \"confirm\": {{gift_confirm}}\n}"
+            },
+            "description": "Final Minecoin purchase. Review the quote, copy its ID and amount, then explicitly set confirm to true for this request."
+          }
+        },
+        {
+          "name": "POST /gifting/inbox",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/gifting/inbox",
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "GET /gifting/status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/gifting/status?giftId={{gift_id}}"
+          }
+        },
+        {
+          "name": "POST /gifting/accept",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/gifting/accept",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"giftId\": \"{{gift_id}}\"\n}"
+            }
+          }
         }
       ]
     }

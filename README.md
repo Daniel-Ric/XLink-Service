@@ -39,7 +39,7 @@
 * **Comprehensive Xbox Endpoints**: Profile, Titles (TitleHub), Presence (including batch), People, Captures (clips/screenshots), Stats, Achievements.
 * **PlayFab Client Read**: Account, PlayerProfile, Catalog, TitleData, UserData/ReadOnlyData via SessionTicket/EntityToken.
 * **Minecraft Services**: Generate MCToken, fetch entitlements/balances, and access Marketplace wishlist + inbox messaging.
-* **Redeem Flow Support**: Prepare/redeem Microsoft Store codes using RedeemNow-compatible calls.
+* **Marketplace Redeem**: Prepare and claim Minecraft Bedrock Marketplace codes, sync Store receipts, and check Redeem availability.
 * **JWT-Secured**: First-party JWTs guard the API; includes a refresh endpoint.
 * **OpenAPI/Swagger**: Live docs at `/api-docs` and `GET /openapi.json`.
 * **Solid Express Base**: Helmet, CORS, compression, Joi validation, centralized error handling.
@@ -101,12 +101,9 @@ Validated via Joi (`src/config/env.js`).
 | `MC_PLATFORM`      | `Windows10`   | Platform identifier for Minecraft                                        |
 | `PLAYFAB_TITLE_ID` | `20ca2`       | PlayFab Title ID                                                         |
 | `ACCEPT_LANGUAGE`  | `en-US`       | Default `Accept-Language` for TitleHub                                   |
-| `REDEEM_FLIGHTS_JSON` | —          | Optional JSON array overriding Microsoft Redeem flight flags              |
-| `REDEEM_USER_AGENT` | —            | Optional browser User-Agent override for Redeem calls                     |
-| `REDEEM_SEC_CH_UA` | —             | Optional `sec-ch-ua` override for Redeem calls                            |
-| `REDEEM_CV_BASE`   | —            | Optional `MS-CV` base override for Redeem calls                           |
-| `REDEEM_CLIENT_TYPE` | `MinecraftNet` | Redeem client type sent to Microsoft                                  |
-| `REDEEM_DEVICE_FAMILY` | `Web`     | Redeem device family sent to Microsoft                                    |
+| `MC_REDEEM_PURCHASE_RELYING_PARTY` | — | Verified Xbox purchase XSTS relying party required for code preparation and claim |
+| `MC_REDEEM_CLIENT_BRANCH` | — | Bedrock Windows client branch for the configured Minecraft build |
+| `MC_REDEEM_CLIENT_REF` | — | Bedrock Windows build reference for the configured Minecraft build |
 | `SWAGGER_ENABLED`  | `true`        | Enable Swagger UI and OpenAPI endpoints                                  |
 | `SWAGGER_SERVER_URL` | —           | Override OpenAPI server URL (defaults to `http://localhost:${PORT}`)      |
 | `TRUST_PROXY`      | `loopback`    | Express `trust proxy` setting (`false`, `loopback`, subnet, or hop count like `1`) |
@@ -384,10 +381,19 @@ curl -X POST http://localhost:3000/debug/decode-token   -H "Authorization: Beare
 | POST   | `/playfab/userdata/readonly`| UserReadOnlyData (optional keys or PlayFabId)    |
 
 ### Redeem
-| Method | Endpoint           | Description                                      | Headers          |
-|-------:|--------------------|--------------------------------------------------|------------------|
-| POST   | `/redeem/lookup`   | PrepareRedeem lookup for a code                  | `x-redeem-token` |
-| POST   | `/redeem/redeem`   | PrepareRedeem + RedeemToken flow                 | `x-redeem-token` |
+
+These routes use the Bedrock Windows Marketplace. Each call requires a bearer JWT and the matching `x-mc-token`. Code preparation and claim also require the matching `x-redeem-token` issued by xLink for the configured purchase relying party. Set `MC_GAME_VERSION`, `MC_REDEEM_CLIENT_BRANCH`, and `MC_REDEEM_CLIENT_REF` from the same Windows build, then sign in again after changing the relying party. The source reference does not identify that relying party, so xLink requires an explicit value before sending a code. `GET /redeem/availability` is supported for production title `20CA2`.
+
+| Method | Endpoint | Request and result |
+|-------:|----------|--------------------|
+| POST | `/redeem/lookup` | Send `{ "code": "XXXXX-XXXXX-XXXXX-XXXXX-XXXXX", "confirm": true }`. Returns an xLink `redemptionId` and `expiresAt`. Prepare may consume the code. |
+| POST | `/redeem/redeem` | Send the confirmed code directly for Prepare and Claim, or send `{ "redemptionId": "…" }` after Lookup. |
+| PUT | `/redeem/receipt` | Submit an existing Microsoft Store receipt in `purchaseInfo` to synchronize it with the Marketplace. |
+| GET | `/redeem/availability` | Returns `visible`, `flagEnabled`, and `layoutVisible` from the Minecraft token and production store layout. |
+
+The previous Store RedeemNow contract accepted `market`, `locale`, and browser overrides. The new code routes accept the confirmed 5×5 Marketplace code or the prepared handle. A handle lasts two minutes and can be claimed once with the same account and token pair. Handles and the account transaction lock are local to the xLink process. Prefer the single request with a confirmed code in deployments that route requests across instances.
+
+Claim returns `result.succeeded` and `result.failed` with `codeOutcome: "unverified"`. The upstream response can contain earlier purchases and does not reliably identify the entry for the submitted code. xLink sends each transaction once and reports a timeout or ambiguous upstream response as `MARKETPLACE_OUTCOME_UNKNOWN`. Check the account's inventory before resubmitting a code after an ambiguous response. Receipt sync is an explicit call using the original receipt.
 
 ### Debug & Health
 | Method | Endpoint              | Description                          |
@@ -400,6 +406,29 @@ curl -X POST http://localhost:3000/debug/decode-token   -H "Authorization: Beare
 > **Security & Headers**: Global `BearerAuth` (JWT) via Swagger; individual endpoints may require Xbox or MC headers as `apiKey` schemes.
 
 ---
+
+### Minecraft Marketplace gifting
+
+The [unofficial Bedrock gifting reference](https://github.com/TBQ4416/std/blob/main/GIFTING_API.en.md) describes the Marketplace protocol. Purchases spend real Minecoins and are final. Only send with explicit user approval.
+
+Sign in again after upgrading to obtain the new token bindings. All routes need `Authorization: Bearer <jwt>` and the matching `x-mc-token`. Sender checks, balance, prepare and send also require `x-xbl-token` from `xboxliveToken`. Use the same login's `entityToken` for catalog reads. To refresh the session, `POST /minecraft/token/refresh` accepts `playfabToken` and optionally the real 32-hex `deviceId` and actual account `ageRange`. Use the returned JWT and Minecraft token together. Marketplace controls account eligibility and feature availability.
+
+| Method | Path | Query for GET or JSON body for POST |
+|---|---|---|
+| GET | /gifting/eligibility/sender | offerId |
+| GET | /gifting/eligibility/receiver | offerId, targetId |
+| GET | /gifting/balance | None |
+| POST | /gifting/offer | offerId, entityToken |
+| POST | /gifting/prepare | offerId, targetId, entityToken |
+| POST | /gifting/send | Same as prepare plus quoteId, integer amount and confirm set to true |
+| POST | /gifting/inbox | Optional sessionId and continuationToken |
+| GET | /gifting/status | giftId |
+| POST | /gifting/accept | giftId |
+
+1. Use the catalog ItemId as `offerId` and the recipient's 16-character uppercase hexadecimal Xbox Player ID as `targetId`. Prepare returns both eligibility results, quota, balance, offer and rejection reasons. Only eligible requests receive a quote.
+2. Show the recipient and `offer.price` to the sender. After confirmation, send the same fields with that exact amount and the single-use quote ID within 60 seconds. Quotes are session-bound and held in a bounded process-local cache. Use sticky routing across replicas. A restart or eviction requires a new quote.
+3. Send rechecks the conditions and consumes the quote even if the upstream request fails. Save the transaction IDs. If the outcome is uncertain, check the balance and recipient inbox before attempting another purchase. Never automatically repeat a purchase.
+4. With the recipient's credentials, refresh the inbox and read the message-level `giftId`. Reuse `sessionId` and `data.continuationToken` for subsequent refreshes. Check status and accept the selected gift. The sender receives no gift ID or acceptance notification.
 
 ## ⛔ Rate Limiting
 

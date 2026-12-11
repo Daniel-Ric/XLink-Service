@@ -1,6 +1,7 @@
 import swaggerJSDoc from "swagger-jsdoc";
 import {env} from "../config/env.js";
 import {addMissingOpenApiOperations} from "./openapiCompleteness.js";
+import {giftingPaths} from "./giftingOpenApi.js";
 
 const serverUrl = env.SWAGGER_SERVER_URL || `http://localhost:${env.PORT}`;
 
@@ -39,6 +40,8 @@ const options = {
             name: "Minecraft", description: "Minecraft multiplayer token helper and Marketplace-related features."
         }, {
             name: "Messaging", description: "Marketplace inbox and messaging sessions."
+        }, {
+            name: "Gifting", description: "Minecraft Marketplace gift checks, purchases and receiving."
         }, {
             name: "XSAPI", description: "Proof-key, SISU/XAL, NSAL and signed Xbox Services request helpers."
         }, {
@@ -178,6 +181,7 @@ const options = {
                 }
             }
         }, security: [{BearerAuth: []}], paths: {
+            ...giftingPaths,
             "/auth/browser": {
                 get: {
                     summary: "Start Microsoft browser sign-in",
@@ -377,7 +381,7 @@ const options = {
                 }
             }
         }
-    }, apis: ["./src/routes/*.js"]
+    }, apis: ["./src/routes/*.js", "./src/routes/redeem.yaml"]
 };
 
 function normalizeCombinedSecurity(spec) {

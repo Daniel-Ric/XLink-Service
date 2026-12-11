@@ -1,0 +1,115 @@
+tags:
+  - name: Redeem
+    description: Minecraft Bedrock Marketplace code redemption, receipt sync and store availability.
+components:
+  parameters:
+    MarketplaceMCToken:
+      in: header
+      name: x-mc-token
+      required: true
+      schema: {type: string}
+      description: Full MCToken header value bound to the bearer JWT.
+    MarketplacePurchaseToken:
+      in: header
+      name: x-redeem-token
+      required: true
+      schema: {type: string}
+      description: Redeem token issued by xLink for the configured Marketplace purchase relying party.
+  schemas:
+    MarketplaceConfirmedCode:
+      type: object
+      required: [code, confirm]
+      additionalProperties: false
+      properties:
+        code: {type: string, example: XXXXX-XXXXX-XXXXX-XXXXX-XXXXX}
+        confirm: {type: boolean, enum: [true], description: Acknowledges that Prepare may consume the code.}
+    MarketplaceHeldRedemption:
+      type: object
+      required: [redemptionId]
+      additionalProperties: false
+      properties:
+        redemptionId: {type: string, format: uuid}
+/redeem/lookup:
+  post:
+    summary: Prepare a Marketplace code for redemption
+    description: Prepare may consume the code. The returned xLink handle is valid for two minutes on this process.
+    tags: [Redeem]
+    security: [{BearerAuth: []}]
+    parameters:
+      - $ref: '#/components/parameters/MarketplaceMCToken'
+      - $ref: '#/components/parameters/MarketplacePurchaseToken'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/MarketplaceConfirmedCode'}
+    responses:
+      200:
+        description: Prepare accepted, with an xLink redemptionId and expiresAt.
+      400: {description: Invalid input or Marketplace rejection.}
+      403: {description: Token or account context mismatch.}
+      409: {description: Account already has a pending transaction.}
+      503: {description: Required Marketplace configuration is missing.}
+/redeem/redeem:
+  post:
+    summary: Prepare and claim a Marketplace code, or claim a previously prepared code
+    description: A successful HTTP exchange returns the upstream succeeded and failed lists. Association with the submitted code remains unverified.
+    tags: [Redeem]
+    security: [{BearerAuth: []}]
+    parameters:
+      - $ref: '#/components/parameters/MarketplaceMCToken'
+      - $ref: '#/components/parameters/MarketplacePurchaseToken'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: '#/components/schemas/MarketplaceConfirmedCode'
+              - $ref: '#/components/schemas/MarketplaceHeldRedemption'
+    responses:
+      200: {description: Claim response containing result.failed and result.succeeded.}
+      404: {description: Prepared handle is expired or unavailable.}
+      409: {description: Account already has a pending transaction.}
+      502: {description: Unknown transaction outcome.}
+      504: {description: Marketplace timed out and the outcome is unknown.}
+/redeem/receipt:
+  put:
+    summary: Sync an existing Microsoft Store receipt
+    tags: [Redeem]
+    security: [{BearerAuth: []}]
+    parameters:
+      - $ref: '#/components/parameters/MarketplaceMCToken'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [purchaseInfo]
+            properties:
+              purchaseInfo:
+                type: object
+                required: [active, correlationId, passSubscription, platformPurchaseId, productSku, purchasePath, receipt]
+                properties:
+                  active: {type: boolean}
+                  correlationId: {type: string, format: uuid}
+                  passSubscription: {type: boolean}
+                  platformPurchaseId: {type: string}
+                  productSku: {type: string}
+                  purchasePath: {type: integer}
+                  receipt: {type: string, description: Original Store purchase receipt.}
+    responses:
+      200: {description: Receipt sync response containing result.failed and result.succeeded.}
+      409: {description: Account already has a pending transaction.}
+      504: {description: Marketplace timed out and the outcome is unknown.}
+/redeem/availability:
+  get:
+    summary: Check visibility of the Redeem entry in the production Marketplace
+    tags: [Redeem]
+    security: [{BearerAuth: []}]
+    parameters:
+      - $ref: '#/components/parameters/MarketplaceMCToken'
+    responses:
+      200: {description: Flag state, layout state, and their combined visibility.}
+      403: {description: Unsupported Marketplace context or token binding.}

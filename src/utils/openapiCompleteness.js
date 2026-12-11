@@ -111,6 +111,11 @@ export function addMissingOpenApiOperations(spec) {
             }
         };
     }
+    const refresh = spec.paths?.["/minecraft/token/refresh"]?.post?.requestBody?.content?.["application/json"]?.schema;
+    if (refresh?.properties) {
+        refresh.properties.deviceId = {type: "string", pattern: "^[A-Fa-f0-9]{32}$"};
+        refresh.properties.ageRange = {type: "string", enum: ["Unknown", "Child", "Teen", "Adult"], description: "Actual account age group"};
+    }
     const messagingStart = spec.paths?.["/messaging/inbox/start"]?.post;
     if (messagingStart) {
         spec.paths["/messaging/session/start"].post = structuredClone(messagingStart);
