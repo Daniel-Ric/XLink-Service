@@ -1,5 +1,25 @@
 # Changelog
 
+## 4.4.1 (2026-12-11)
+
+### Summary
+
+- Change type: Repository update
+- Main change: xLink - Extend Marketplace authentication and token bindings (cce2c29)
+- Impact: Repository update with a small change footprint across repository files, HTTP API routes, Xbox, Minecraft, and PlayFab integrations.
+- Bump reason: patch-level repository update
+
+### Changed Areas
+
+- Runtime configuration: 1 file: src/config/env.js
+- Xbox and Minecraft API routes: 2 files: src/routes/auth.routes.js, src/routes/minecraft.routes.js
+- Xbox, Microsoft, and PlayFab service integrations: 1 file: src/services/auth.service.js
+
+### Release Metrics
+
+- Version bump: patch
+- Files changed: 4
+- Line changes: +10 / -5
 ## 4.2.0 (2026-08-11)
 
 ### Summary
@@ -663,6 +683,7 @@
 - Version bump: patch
 - Files changed: 1
 - Line changes: +9 / -1
+
 
 
 
