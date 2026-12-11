@@ -338,8 +338,8 @@ router.get("/whoami", jwtMiddleware, asyncHandler(async (req, res) => {
  *         description: New JWT issued successfully
  */
 router.post("/jwt/refresh", jwtMiddleware, asyncHandler(async (req, res) => {
-    const {xuid, gamertag, uhs, tokenBindings} = req.user;
-    const jwt = signJwt({xuid, gamertag, uhs, tokenBindings});
+    const {xuid, gamertag, uhs, redeemRelyingParty, tokenBindings} = req.user;
+    const jwt = signJwt({xuid, gamertag, uhs, redeemRelyingParty, tokenBindings});
     res.json({jwt, expiresIn: env.JWT_EXPIRES_IN || "1h"});
 }));
 

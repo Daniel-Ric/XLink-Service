@@ -33,6 +33,7 @@ const schema = Joi.object({
     XAL_DEVICE_VERSION: Joi.string().default("13"),
     XAL_USER_AGENT: Joi.string().default("XAL Android 2025.04.20250326.000"),
     XSAPI_SESSION_TTL_MS: Joi.number().default(600000),
+    MC_REDEEM_PURCHASE_RELYING_PARTY: Joi.string().uri({scheme: ["https", "http", "rp"]}).optional(),
     REDEEM_FLIGHTS_JSON: Joi.string().optional(),
     REDEEM_USER_AGENT: Joi.string().optional(),
     REDEEM_SEC_CH_UA: Joi.string().optional(),

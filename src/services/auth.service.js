@@ -6,6 +6,7 @@ import {getMCToken} from "./minecraft.service.js";
 import {getMicrosoftOAuthConfig} from "./microsoft.service.js";
 import {badGateway} from "../utils/httpError.js";
 import {buildTokenBindings} from "../utils/tokenBinding.js";
+import {env} from "../config/env.js";
 
 const REDEEM_RELYING_PARTY = "https://b980a380.minecraft.playfabapi.com/";
 
@@ -56,7 +57,8 @@ export async function exchangeMicrosoftTokenBundle(tokenData, clientId, titleId,
     const rpsTicket = getMicrosoftOAuthConfig(clientId).type === "modern" ? `d=${msAccessToken}` : msAccessToken;
     const xblToken = await dependencies.getXBLToken(rpsTicket);
     const xboxTokenInfo = await dependencies.getXSTSToken(xblToken, "http://xboxlive.com");
-    const redeemTokenInfo = await dependencies.getXSTSToken(xblToken, REDEEM_RELYING_PARTY);
+    const redeemRelyingParty = env.MC_REDEEM_PURCHASE_RELYING_PARTY || REDEEM_RELYING_PARTY;
+    const redeemTokenInfo = await dependencies.getXSTSToken(xblToken, redeemRelyingParty);
     const playfabTokenInfo = await dependencies.getXSTSToken(xblToken, "rp://playfabapi.com/");
     validateXsts(xboxTokenInfo, "xbox XSTS", true);
     validateXsts(redeemTokenInfo, "redeem XSTS");
@@ -83,11 +85,13 @@ export async function exchangeMicrosoftTokenBundle(tokenData, clientId, titleId,
         xuid: xid,
         gamertag: gtg,
         uhs,
+        redeemRelyingParty,
         tokenBindings: buildTokenBindings({
             xboxlive: xboxliveToken,
             playfab: playfabToken,
             redeem: redeemToken,
             minecraft: mcToken,
+            entity: entityData.EntityToken,
             sessionTicket: SessionTicket
         })
     });

@@ -117,12 +117,12 @@ router.post("/token/refresh", jwtMiddleware, asyncHandler(async (req, res) => {
     if (typeof mcToken !== "string" || !mcToken.trim()) {
         throw badGateway("Minecraft returned an invalid token response");
     }
-    const {xuid, gamertag, uhs} = req.user;
+    const {xuid, gamertag, uhs, redeemRelyingParty} = req.user;
     const tokenBindings = mergeTokenBindings(req.user.tokenBindings, {
         sessionTicket: SessionTicket,
         minecraft: mcToken
     });
-    const jwt = signJwt({xuid, gamertag, uhs, tokenBindings});
+    const jwt = signJwt({xuid, gamertag, uhs, redeemRelyingParty, tokenBindings});
 
     preventTokenCaching(res);
     res.json({
