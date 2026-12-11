@@ -28,6 +28,7 @@ import titlesRoutes from "./routes/titles.routes.js";
 
 import wishlistRoutes from "./routes/wishlist.routes.js";
 import messagingRoutes from "./routes/messaging.routes.js";
+import giftingRoutes from "./routes/gifting.routes.js";
 import xsapiRoutes from "./routes/xsapi.routes.js";
 import rtaRoutes from "./routes/rta.routes.js";
 import mpsdRoutes from "./routes/mpsd.routes.js";
@@ -197,6 +198,7 @@ app.use("/stats", statsRoutes);
 app.use("/inventory", inventoryRoutes);
 app.use("/wishlist", wishlistRoutes);
 app.use("/messaging", messagingRoutes);
+app.use("/gifting", giftingRoutes);
 app.use("/xsapi", xsapiRoutes);
 app.use("/rta", rtaRoutes);
 app.use("/mpsd", mpsdRoutes);

@@ -6,10 +6,10 @@ import {HttpError, badGateway, badRequest, conflict, forbidden, internal, unauth
 import {createHttp, UPSTREAM_INVALID_SUCCESS} from "../utils/http.js";
 
 const AUTH_BASE = "https://authorization.franchise.minecraft-services.net/api/v1.0/session/start";
-const ENTITLEMENTS_BASE = "https://entitlements.mktpl.minecraft-services.net/api/v1.0";
+export const ENTITLEMENTS_BASE = "https://entitlements.mktpl.minecraft-services.net/api/v1.0";
 const STORE_BASE = "https://store.mktpl.minecraft-services.net/api/v1.0";
-const STORE_BASE_V2 = "https://store.mktpl.minecraft-services.net/api/v2.0";
-const MESSAGING_BASE = "https://messaging.mktpl.minecraft-services.net/api/v1.0";
+export const STORE_BASE_V2 = "https://store.mktpl.minecraft-services.net/api/v2.0";
+export const MESSAGING_BASE = "https://messaging.mktpl.minecraft-services.net/api/v1.0";
 
 const http = createHttp(env.HTTP_TIMEOUT_MS);
 

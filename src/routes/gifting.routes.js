@@ -1,0 +1,66 @@
+import express from "express";
+import Joi from "joi";
+
+import {jwtMiddleware} from "../utils/jwt.js";
+import {asyncHandler} from "../utils/async.js";
+import {assertTokenBinding, tokenFingerprint} from "../utils/tokenBinding.js";
+import {badRequest} from "../utils/httpError.js";
+import {
+    acceptGift,
+    getGiftBalance,
+    getGiftEligibility,
+    getGiftOffer,
+    getGiftStatus,
+    prepareGift,
+    refreshGiftInbox,
+    sendGift
+} from "../services/gifting.service.js";
+
+const router = express.Router();
+const uuid = Joi.string().length(36).guid({separator: "-"}).lowercase().required();
+const offerId = uuid;
+const targetId = Joi.string().pattern(/^[A-F0-9]{16}$/).required();
+const entityToken = Joi.string().max(16384).required();
+const purchase = {offerId, targetId, entityToken};
+
+router.use(jwtMiddleware);
+
+function giftingHandler(action, fields, sender = false) {
+    const schema = Joi.object(fields);
+    return asyncHandler(async (req, res) => {
+        res.setHeader("Cache-Control", "no-store");
+        const mcToken = req.headers["x-mc-token"];
+        const xboxliveToken = sender ? req.headers["x-xbl-token"] : undefined;
+        if (!mcToken) throw badRequest("Missing x-mc-token header");
+        if (sender && !xboxliveToken) throw badRequest("Missing x-xbl-token header");
+        assertTokenBinding(req.user, "minecraft", mcToken);
+
+        const {value, error} = schema.validate(req.method === "GET" ? req.query : req.body ?? {});
+        if (error) throw badRequest(error.message);
+        if (value.entityToken) assertTokenBinding(req.user, "entity", value.entityToken);
+
+        const owner = tokenFingerprint(req.headers.authorization);
+        res.json(await action({mcToken, xboxliveToken, owner}, value));
+    });
+}
+
+router.get("/eligibility/sender", giftingHandler(getGiftEligibility, {offerId}, true));
+router.get("/eligibility/receiver", giftingHandler(getGiftEligibility, {offerId, targetId}, true));
+router.get("/balance", giftingHandler(getGiftBalance, {}, true));
+router.post("/offer", giftingHandler(getGiftOffer, {offerId, entityToken}));
+router.post("/prepare", giftingHandler(prepareGift, purchase, true));
+router.post("/send", giftingHandler(sendGift, {
+    ...purchase,
+    quoteId: uuid,
+    amount: Joi.number().integer().positive().strict().required(),
+    confirm: Joi.boolean().valid(true).strict().required()
+}, true));
+
+router.post("/inbox", giftingHandler(refreshGiftInbox, {
+    sessionId: uuid.optional(),
+    continuationToken: Joi.string().max(65536)
+}));
+router.get("/status", giftingHandler(getGiftStatus, {giftId: uuid}));
+router.post("/accept", giftingHandler(acceptGift, {giftId: uuid}));
+
+export default router;
