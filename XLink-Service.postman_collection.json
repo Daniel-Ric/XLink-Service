@@ -67,7 +67,7 @@
       "type": "string"
     },
     {
-      "key": "gift_target_id",
+      "key": "gift_gamertag",
       "value": "",
       "type": "string"
     },
@@ -4451,6 +4451,23 @@
           }
         },
         {
+          "name": "GET /lookup/player-id",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-xbl-token",
+                "value": "{{x_xbl_token}}"
+              },
+              {
+                "key": "x-entity-token",
+                "value": "{{entity_token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/lookup/player-id?gamertag={{gift_gamertag}}"
+          }
+        },
+        {
           "name": "GET /gifting/eligibility/receiver",
           "request": {
             "method": "GET",
@@ -4462,9 +4479,13 @@
               {
                 "key": "x-xbl-token",
                 "value": "{{x_xbl_token}}"
+              },
+              {
+                "key": "x-entity-token",
+                "value": "{{entity_token}}"
               }
             ],
-            "url": "{{baseUrl}}/gifting/eligibility/receiver?offerId={{gift_offer_id}}&targetId={{gift_target_id}}"
+            "url": "{{baseUrl}}/gifting/eligibility/receiver?offerId={{gift_offer_id}}&gamertag={{gift_gamertag}}"
           }
         },
         {
@@ -4526,7 +4547,7 @@
             "url": "{{baseUrl}}/gifting/prepare",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"offerId\": \"{{gift_offer_id}}\",\n  \"targetId\": \"{{gift_target_id}}\",\n  \"entityToken\": \"{{entity_token}}\"\n}"
+              "raw": "{\n  \"offerId\": \"{{gift_offer_id}}\",\n  \"gamertag\": \"{{gift_gamertag}}\",\n  \"entityToken\": \"{{entity_token}}\"\n}"
             }
           }
         },
@@ -4551,7 +4572,7 @@
             "url": "{{baseUrl}}/gifting/send",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"offerId\": \"{{gift_offer_id}}\",\n  \"targetId\": \"{{gift_target_id}}\",\n  \"entityToken\": \"{{entity_token}}\",\n  \"quoteId\": \"{{gift_quote_id}}\",\n  \"amount\": {{gift_amount}},\n  \"confirm\": {{gift_confirm}}\n}"
+              "raw": "{\n  \"offerId\": \"{{gift_offer_id}}\",\n  \"gamertag\": \"{{gift_gamertag}}\",\n  \"entityToken\": \"{{entity_token}}\",\n  \"quoteId\": \"{{gift_quote_id}}\",\n  \"amount\": {{gift_amount}},\n  \"confirm\": {{gift_confirm}}\n}"
             },
             "description": "Final Minecoin purchase. Review the quote, copy its ID and amount, then explicitly set confirm to true for this request."
           }

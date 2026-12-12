@@ -409,24 +409,25 @@ Claim returns `result.succeeded` and `result.failed` with `codeOutcome: "unverif
 
 ### Minecraft Marketplace gifting
 
-The [unofficial Bedrock gifting reference](https://github.com/TBQ4416/std/blob/main/GIFTING_API.en.md) describes the Marketplace protocol. Purchases spend real Minecoins and are final. Only send with explicit user approval.
+The [unofficial Bedrock gifting reference](https://github.com/TBQ4416/std/blob/main/GIFTING_API.en2.md) describes the Marketplace protocol. Purchases spend real Minecoins and are final. Only send with explicit user approval.
 
-Sign in again after upgrading to obtain the new token bindings. All routes need `Authorization: Bearer <jwt>` and the matching `x-mc-token`. Sender checks, balance, prepare and send also require `x-xbl-token` from `xboxliveToken`. Use the same login's `entityToken` for catalog reads. To refresh the session, `POST /minecraft/token/refresh` accepts `playfabToken` and optionally the real 32-hex `deviceId` and actual account `ageRange`. Use the returned JWT and Minecraft token together. Marketplace controls account eligibility and feature availability.
+Sign in again after upgrading to obtain the new token bindings. All routes need `Authorization: Bearer <jwt>`. Routes under `/gifting` also need the matching `x-mc-token`. Sender checks, balance, prepare and send also require `x-xbl-token` from `xboxliveToken`. Use the same login's `entityToken` for catalog reads. To refresh the session, `POST /minecraft/token/refresh` accepts `playfabToken` and optionally the real 32-hex `deviceId` and actual account `ageRange`. Use the returned JWT and Minecraft token together. Marketplace controls account eligibility and feature availability.
 
 | Method | Path | Query for GET or JSON body for POST |
 |---|---|---|
 | GET | /gifting/eligibility/sender | offerId |
-| GET | /gifting/eligibility/receiver | offerId, targetId |
+| GET | /lookup/player-id | gamertag (requires x-xbl-token and x-entity-token, no Minecraft token needed) |
+| GET | /gifting/eligibility/receiver | offerId and either gamertag with x-entity-token or targetId |
 | GET | /gifting/balance | None |
 | POST | /gifting/offer | offerId, entityToken |
-| POST | /gifting/prepare | offerId, targetId, entityToken |
+| POST | /gifting/prepare | offerId, entityToken and either gamertag or targetId |
 | POST | /gifting/send | Same as prepare plus quoteId, integer amount and confirm set to true |
 | POST | /gifting/inbox | Optional sessionId and continuationToken |
 | GET | /gifting/status | giftId |
 | POST | /gifting/accept | giftId |
 
-1. Use the catalog ItemId as `offerId` and the recipient's 16-character uppercase hexadecimal Xbox Player ID as `targetId`. Prepare returns both eligibility results, quota, balance, offer and rejection reasons. Only eligible requests receive a quote.
-2. Show the recipient and `offer.price` to the sender. After confirmation, send the same fields with that exact amount and the single-use quote ID within 60 seconds. Quotes are session-bound and held in a bounded process-local cache. Use sticky routing across replicas. A restart or eviction requires a new quote.
+1. Use the catalog ItemId as `offerId` and supply the recipient's `gamertag` (for example `Silver Howie`) or a 16-character uppercase hexadecimal `targetId`. For GET requests with a gamertag, URL-encode the name and pass the PlayFab entity token in the `x-entity-token` header. Prepare returns both eligibility results, quota, balance, offer and rejection reasons. Only eligible requests receive a quote.
+2. For gamertag purchases, `/gifting/send` refreshes the name mapping and checks both the XUID and player ID against the quote. Show the recipient and `offer.price` to the sender. After confirmation, send the same fields with that exact amount and the single-use quote ID within 60 seconds. Quotes are session-bound and held in a bounded process-local cache. Use sticky routing across replicas. A restart or eviction requires a new quote.
 3. Send rechecks the conditions and consumes the quote even if the upstream request fails. Save the transaction IDs. If the outcome is uncertain, check the balance and recipient inbox before attempting another purchase. Never automatically repeat a purchase.
 4. With the recipient's credentials, refresh the inbox and read the message-level `giftId`. Reuse `sessionId` and `data.continuationToken` for subsequent refreshes. Check status and accept the selected gift. The sender receives no gift ID or acceptance notification.
 
