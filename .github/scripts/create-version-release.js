@@ -9,11 +9,10 @@ import {
   getCommitsToRelease,
   getLatestVersionTag,
   runGit,
-  tryGit,
   updateChangelog,
 } from "./generate-changelog.js";
 
-function commitAndPushChangelog(branchName) {
+function commitAndPushChangelog(branchName, entries) {
   if (!branchName) {
     console.log("No branch name provided. Skipping changelog commit.");
     return;
@@ -21,27 +20,25 @@ function commitAndPushChangelog(branchName) {
 
   runGit(["config", "user.name", "github-actions[bot]"]);
   runGit(["config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"]);
-  runGit(["add", "CHANGELOG.md"]);
-
-  const staged = tryGit(["diff", "--cached", "--name-only"]);
-  if (!staged) {
-    console.log("No changelog changes staged.");
-    return;
-  }
-
-  runGit(["commit", "-m", "chore(release): update changelog [skip release]"]);
-  try {
-    runGit(["push", "origin", `HEAD:${branchName}`]);
-  } catch (error) {
-    const stderr = String(error.stderr || "");
-    if (!stderr.includes("non-fast-forward")) {
-      throw error;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    runGit(["fetch", "origin", `refs/heads/${branchName}`]);
+    runGit(["switch", "--detach", "FETCH_HEAD"]);
+    if (!updateChangelog(entries)) {
+      console.log("CHANGELOG.md already up to date.");
+      return;
     }
 
-    console.log(`Remote ${branchName} advanced before changelog push. Rebasing and retrying.`);
-    runGit(["fetch", "origin", branchName]);
-    runGit(["rebase", `origin/${branchName}`], { stdio: "inherit" });
-    runGit(["push", "origin", `HEAD:${branchName}`]);
+    runGit(["add", "CHANGELOG.md"]);
+    runGit(["commit", "-m", "chore(release): update changelog [skip release]", "--", "CHANGELOG.md"]);
+    try {
+      runGit(["push", "origin", `HEAD:refs/heads/${branchName}`]);
+      return;
+    } catch (error) {
+      if (attempt === 3 || !/non-fast-forward|fetch first|cannot lock ref/i.test(String(error.stderr))) {
+        throw error;
+      }
+      console.log(`Remote ${branchName} advanced. Regenerating the changelog on the latest commit.`);
+    }
   }
 }
 
@@ -133,12 +130,7 @@ async function main() {
     await createRelease(repository, tagName, sha, body, analysis.subject);
   }
 
-  const changelogUpdated = updateChangelog(changelogEntries);
-  if (changelogUpdated) {
-    commitAndPushChangelog(branchName);
-  } else {
-    console.log("CHANGELOG.md already up to date.");
-  }
+  commitAndPushChangelog(branchName, changelogEntries.reverse());
 }
 
 main().catch((error) => {

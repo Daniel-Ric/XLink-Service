@@ -1,5 +1,26 @@
 # Changelog
 
+## 4.5.2 (2026-12-12)
+
+### Summary
+
+- Change type: Documentation
+- Main change: xLink - Update gifting documentation and Postman collection (dadeb52)
+- Impact: Documentation with a small change footprint across repository files.
+- Bump reason: patch-level repository update
+
+### Changed Areas
+
+- Postman collection: 1 file: XLink-Service.postman_collection.json
+- README: 1 file: README.md
+- Shared utilities: 1 file: src/utils/giftingOpenApi.js
+
+### Release Metrics
+
+- Version bump: patch
+- Files changed: 3
+- Line changes: +55 / -14
+
 ## 4.5.1 (2026-12-12)
 
 ### Summary
@@ -21,6 +42,28 @@
 - Version bump: patch
 - Files changed: 5
 - Line changes: +82 / -5
+## 4.5.0 (2026-12-11)
+
+### Summary
+
+- Change type: Documentation
+- Main change: xLink - Update Marketplace API documentation and Postman collection (6fc8332)
+- Impact: Documentation with a medium change footprint across repository files, HTTP API routes.
+- Bump reason: medium change footprint (6 files, 658 total line changes)
+
+### Changed Areas
+
+- Postman collection: 1 file: XLink-Service.postman_collection.json
+- README: 1 file: README.md
+- Shared utilities: 3 files: src/utils/giftingOpenApi.js, src/utils/openapiCompleteness.js, plus 1 more
+- Xbox and Minecraft API routes: 1 file: src/routes/redeem.yaml
+
+### Release Metrics
+
+- Version bump: minor
+- Files changed: 6
+- Line changes: +637 / -21
+
 ## 4.4.1 (2026-12-11)
 
 ### Summary

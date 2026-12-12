@@ -493,7 +493,12 @@ export function updateChangelog(entries) {
   const existing = fs.existsSync(CHANGELOG_PATH) ? fs.readFileSync(CHANGELOG_PATH, "utf8") : "# Changelog\n\n";
   const normalizedExisting = existing.trimStart().startsWith("# Changelog") ? existing : `# Changelog\n\n${existing}`;
   const withoutHeader = normalizedExisting.replace(/^# Changelog\s*/u, "").replace(/^\s+/, "");
-  const nextContent = `# Changelog\n\n${entries.join("\n")}${withoutHeader ? `${withoutHeader.trimStart()}\n` : ""}`;
+  const versions = new Set(Array.from(withoutHeader.matchAll(/^## (\d+\.\d+\.\d+)\b/gm), match => match[1]));
+  const missing = entries.filter(entry => !versions.has(entry.match(/^## (\d+\.\d+\.\d+)\b/)?.[1]));
+  if (!missing.length) {
+    return false;
+  }
+  const nextContent = `# Changelog\n\n${[...missing, withoutHeader].map(section => section.trim()).filter(Boolean).join("\n\n")}\n`;
 
   if (nextContent === existing) {
     return false;
