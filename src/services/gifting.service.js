@@ -5,7 +5,7 @@ import {env} from "../config/env.js";
 import {createHttp} from "../utils/http.js";
 import {badGateway, conflict, HttpError} from "../utils/httpError.js";
 import {buildMarketplaceMessagingPayload, ENTITLEMENTS_BASE, MESSAGING_BASE, STORE_BASE_V2} from "./minecraft.service.js";
-import {resolvePlayFabTitleId} from "./playfab.service.js";
+import {resolvePlayFabTitleId, resolvePlayerId} from "./playfab.service.js";
 
 const http = createHttp(env.HTTP_TIMEOUT_MS);
 const quoteTtl = 60000;
@@ -41,12 +41,19 @@ async function entitlements({mcToken, xboxliveToken}, path, data, params) {
     return response.result;
 }
 
-export async function getGiftEligibility(tokens, {offerId, targetId}) {
+async function resolveRecipient(tokens, options, refresh = false) {
+    if (!options.gamertag) return options;
+    const player = await resolvePlayerId(options.gamertag, tokens.xboxliveToken, options.entityToken, {refresh});
+    return {...options, ...player};
+}
+
+export async function getGiftEligibility(tokens, options) {
+    const {offerId, targetId, gamertag} = await resolveRecipient(tokens, options);
     const role = targetId ? "receiver" : "sender";
     const params = targetId ? {offerId, targetId} : {offerId};
     const result = await entitlements(tokens, `gift/eligibility/${role}`, undefined, params);
     if (typeof result.eligible !== "boolean") throw badGateway("Invalid gift eligibility");
-    return result;
+    return gamertag ? {...result, gamertag, targetId} : result;
 }
 
 export async function getGiftBalance(tokens) {
@@ -108,7 +115,9 @@ async function checkGift(tokens, options) {
 }
 
 export async function prepareGift(tokens, options) {
-    const result = await checkGift(tokens, options);
+    const recipient = await resolveRecipient(tokens, options);
+    const result = await checkGift(tokens, recipient);
+    if (recipient.gamertag) result.gamertag = recipient.gamertag;
     if (!result.eligible) return result;
 
     const quoteId = randomUUID();
@@ -116,7 +125,9 @@ export async function prepareGift(tokens, options) {
     quotes.set(quoteId, {
         owner: tokens.owner,
         offerId: options.offerId,
-        targetId: options.targetId,
+        targetId: recipient.targetId,
+        gamertag: recipient.gamertag,
+        xuid: recipient.xuid,
         amount: result.offer.price,
         expiresAt
     });
@@ -124,15 +135,19 @@ export async function prepareGift(tokens, options) {
 }
 
 export async function sendGift(tokens, options) {
-    const {quoteId, offerId, targetId, amount} = options;
+    const {quoteId, offerId, amount} = options;
     const quote = quotes.get(quoteId);
     if (!quote || quote.owner !== tokens.owner || quote.offerId !== offerId ||
-        quote.targetId !== targetId || quote.amount !== amount) {
+        quote.gamertag !== options.gamertag || (!quote.gamertag && quote.targetId !== options.targetId) ||
+        quote.amount !== amount) {
         throw conflict("Gift quote expired, already used or does not match the purchase");
     }
     quotes.delete(quoteId);
 
-    const result = await checkGift(tokens, options);
+    const recipient = await resolveRecipient(tokens, options, true);
+    const {targetId, xuid} = recipient;
+    if (quote.targetId !== targetId || quote.xuid !== xuid) throw conflict("Gift recipient changed. Request a new quote");
+    const result = await checkGift(tokens, recipient);
     if (!result.eligible || result.offer.price !== amount || quote.expiresAt <= Date.now()) {
         throw conflict("Gift conditions changed or quote expired. Request a new quote");
     }
