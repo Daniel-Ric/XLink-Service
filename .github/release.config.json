@@ -1,0 +1,8 @@
+{
+  "name": "xLink",
+  "stable": "master",
+  "prefix": "xLink",
+  "spec": "src/utils/swagger.js",
+  "docs": "README.md",
+  "postman": "XLink-Service.postman_collection.json"
+}
