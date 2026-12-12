@@ -1,5 +1,26 @@
 # Changelog
 
+## 4.5.1 (2026-12-12)
+
+### Summary
+
+- Change type: Repository update
+- Main change: xLink - Add Minecraft player ID lookup by gamertag (b05b75e)
+- Impact: Repository update with a small change footprint across repository files, HTTP API routes, Xbox, Minecraft, and PlayFab integrations.
+- Bump reason: patch-level repository update
+
+### Changed Areas
+
+- Application bootstrap: 1 file: src/app.js
+- Shared utilities: 1 file: src/utils/cache.js
+- Xbox and Minecraft API routes: 1 file: src/routes/lookup.routes.js
+- Xbox, Microsoft, and PlayFab service integrations: 2 files: src/services/playfab.service.js, src/services/xbox.service.js
+
+### Release Metrics
+
+- Version bump: patch
+- Files changed: 5
+- Line changes: +82 / -5
 ## 4.4.1 (2026-12-11)
 
 ### Summary
@@ -683,6 +704,7 @@
 - Version bump: patch
 - Files changed: 1
 - Line changes: +9 / -1
+
 
 
 
