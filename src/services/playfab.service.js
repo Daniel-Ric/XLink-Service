@@ -1,8 +1,68 @@
 import {env} from "../config/env.js";
-import {badGateway, badRequest, forbidden, internal, unauthorized} from "../utils/httpError.js";
+import {badGateway, badRequest, forbidden, internal, notFound, tooManyRequests, unauthorized} from "../utils/httpError.js";
 import {createHttp, UPSTREAM_INVALID_SUCCESS} from "../utils/http.js";
+import {cached} from "../utils/cache.js";
+import {tokenFingerprint} from "../utils/tokenBinding.js";
+import {getXuidByGamertag} from "./xbox.service.js";
 
 const http = createHttp(env.HTTP_TIMEOUT_MS);
+
+async function lookupTitlePlayer(xuid, entityToken, titleId) {
+    const base = `https://${titleId}.playfabapi.com`;
+    const config = {headers: {"X-EntityToken": entityToken}, maxRedirects: 0};
+    try {
+        const {data} = await http.post(`${base}/Client/GetPlayFabIDsFromXboxLiveIDs`, {
+            XboxLiveAccountIDs: [xuid], Sandbox: "RETAIL"
+        }, config);
+        const entries = data?.data?.Data;
+        if (Array.isArray(entries) && entries.length === 1) {
+            const entry = entries[0];
+            const account = entry?.XboxLiveAccountID ?? entry?.XboxLiveAccountId;
+            if (account == null || account === xuid) {
+                const id = entry?.TitlePlayerAccount?.Id;
+                if (id != null) return id;
+            }
+        }
+    } catch (err) {
+        if (![400, 401, 403, 404].includes(err.response?.status)) throw err;
+    }
+
+    const {data} = await http.post(`${base}/Profile/GetTitlePlayersFromXboxLiveIDs`, {
+        XboxLiveIds: [xuid], Sandbox: "RETAIL"
+    }, config);
+    const accounts = data?.data?.TitlePlayerAccounts;
+    if (!accounts || typeof accounts !== "object" || Array.isArray(accounts)) {
+        throw badGateway("Invalid PlayFab player mapping");
+    }
+    return accounts[xuid]?.TitlePlayerAccountId;
+}
+
+export async function resolvePlayerId(gamertag, xboxliveToken, entityToken, {refresh = false} = {}) {
+    if (!xboxliveToken) throw badRequest("Missing x-xbl-token header");
+    if (!entityToken) throw badRequest("Missing PlayFab entity token");
+    const xuid = await getXuidByGamertag(gamertag, xboxliveToken, {refresh});
+    if (!xuid) throw notFound("Gamertag not found");
+    if (typeof xuid !== "string" || !/^\d{1,20}$/.test(xuid)) throw badGateway("Invalid Xbox account ID");
+    const titleId = resolvePlayFabTitleId();
+    const key = ["titlePlayer", titleId, tokenFingerprint(entityToken), xuid];
+    const lookup = async () => {
+        let id;
+        try {
+            id = await lookupTitlePlayer(xuid, entityToken, titleId);
+        } catch (err) {
+            const status = err.response?.status;
+            if (status === 401) throw unauthorized("Invalid PlayFab entity token");
+            if (status === 403) throw forbidden("PlayFab player lookup denied");
+            if (status === 429) throw tooManyRequests("PlayFab player lookup rate limit exceeded");
+            throw badGateway("Failed to resolve PlayFab player");
+        }
+        if (id == null) throw notFound("No Minecraft player linked to this Xbox account");
+        if (typeof id !== "string" || !/^[a-f0-9]{16}$/i.test(id)) throw badGateway("Invalid Minecraft player ID");
+        return id.toUpperCase();
+    };
+    const targetId = await cached(key, lookup, 30000, {refresh});
+    return {gamertag, xuid, targetId};
+}
 
 export function resolvePlayFabTitleId(titleId = env.PLAYFAB_TITLE_ID) {
     if (!titleId) throw badRequest("PLAYFAB_TITLE_ID missing. Set it in .env");

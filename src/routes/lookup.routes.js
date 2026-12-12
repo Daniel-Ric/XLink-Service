@@ -4,6 +4,8 @@ import {jwtMiddleware} from "../utils/jwt.js";
 import {asyncHandler} from "../utils/async.js";
 import {badRequest, notFound} from "../utils/httpError.js";
 import {getGamertagByXuid, getXuidByGamertag} from "../services/xbox.service.js";
+import {resolvePlayerId} from "../services/playfab.service.js";
+import {assertTokenBinding} from "../utils/tokenBinding.js";
 
 const router = express.Router();
 
@@ -89,6 +91,16 @@ router.get("/gamertag", jwtMiddleware, asyncHandler(async (req, res) => {
     if (!gamertag) throw notFound(`XUID "${value.xuid}" not found`);
 
     res.json({xuid: value.xuid, gamertag});
+}));
+
+router.get("/player-id", jwtMiddleware, asyncHandler(async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const schema = Joi.object({gamertag: Joi.string().trim().max(64).required()});
+    const {value, error} = schema.validate(req.query);
+    if (error) throw badRequest(error.message);
+    const entityToken = req.headers["x-entity-token"];
+    assertTokenBinding(req.user, "entity", entityToken);
+    res.json(await resolvePlayerId(value.gamertag, req.headers["x-xbl-token"], entityToken));
 }));
 
 export default router;

@@ -435,19 +435,21 @@ export async function getGameClips(xuid, xboxliveToken, {titleId, max = 24, sinc
     }
 }
 
-export async function getXuidByGamertag(gamertag, xboxliveToken) {
+export async function getXuidByGamertag(gamertag, xboxliveToken, {refresh = false} = {}) {
     if (!gamertag) throw badRequest("gamertag is required");
     const url = `https://profile.xboxlive.com/users/gt(${encodeURIComponent(gamertag)})/profile/settings?settings=Gamertag`;
     const call = ver => http.get(url, {
         headers: {"x-xbl-contract-version": ver, Authorization: xboxliveToken}
     });
     const key = ["xuidByGamertag", tokenFingerprint(xboxliveToken), gamertag.toLowerCase()];
-    return cached(key, async () => {
+    const lookup = async () => {
         try {
             const {data} = await call(3);
             return data?.profileUsers?.[0]?.id || null;
         } catch (eV3) {
             const s = eV3.response?.status;
+            if (s === 401) throw unauthorized("Xbox token expired or invalid for Xbox Live");
+            if (s === 403) throw forbidden("Xbox profile access denied");
             if (s === 404 || s === 204) return null;
             try {
                 const {data} = await call(2);
@@ -458,7 +460,8 @@ export async function getXuidByGamertag(gamertag, xboxliveToken) {
                 throw internal("Failed to lookup XUID by gamertag", eV2.response?.data || eV2.message);
             }
         }
-    }, 30000);
+    };
+    return cached(key, lookup, 30000, {refresh});
 }
 
 export async function getGamertagByXuid(xuid, xboxliveToken) {

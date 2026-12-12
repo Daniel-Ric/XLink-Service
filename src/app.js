@@ -133,6 +133,7 @@ const corsOptions = {
         "x-xbl-token",
         "xbl-token",
         "x-mc-token",
+        "x-entity-token",
         "x-redeem-token",
         "x-xsapi-proof-key",
         "x-xsapi-xsts-tokens",
