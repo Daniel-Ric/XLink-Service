@@ -1,5 +1,26 @@
 # Changelog
 
+## 4.5.3 (2026-12-12)
+
+### Summary
+
+- Change type: CI and automation
+- Main change: xLink - Prevent concurrent release changelog conflicts (8c8c99d)
+- Impact: CI and automation with a small change footprint across CI and release automation, repository files.
+- Bump reason: patch-level repository update
+
+### Changed Areas
+
+- Changelog: 1 file: CHANGELOG.md
+- GitHub automation scripts: 2 files: .github/scripts/create-version-release.js, .github/scripts/generate-changelog.js
+- GitHub workflows: 1 file: .github/workflows/automated-version-tags.yml
+
+### Release Metrics
+
+- Version bump: patch
+- Files changed: 4
+- Line changes: +69 / -29
+
 ## 4.5.2 (2026-12-12)
 
 ### Summary
@@ -747,19 +768,3 @@
 - Version bump: patch
 - Files changed: 1
 - Line changes: +9 / -1
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
