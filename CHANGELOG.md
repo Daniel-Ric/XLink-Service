@@ -1,5 +1,28 @@
 # Changelog
 
+## 4.5.4 (2026-12-15)
+
+### Documentation
+
+- Explain preview testing and stable promotion
+
+### Build and maintenance
+
+- Publish grouped release notes for preview and stable channels
+- Bump the production-dependencies group with 5 updates
+
+### Dependencies
+
+| Package | Previous | Updated |
+| --- | --- | --- |
+| `express-rate-limit` | `8.7.5` | `8.7.6` |
+| `helmet` | `8.3.0` | `9.0.0` |
+| `inquirer` | `14.3.1` | `15.0.0` |
+| `lru-cache` | `11.5.4` | `11.6.0` |
+| `ws` | `8.23.1` | `8.23.2` |
+
+[Full changelog](https://github.com/Daniel-Ric/XLink-Service/compare/v4.5.3...v4.5.4) · [API documentation](https://github.com/Daniel-Ric/XLink-Service/blob/v4.5.4/README.md) · [Postman collection](https://github.com/Daniel-Ric/XLink-Service/blob/v4.5.4/XLink-Service.postman_collection.json)
+
 ## 4.5.3 (2026-12-12)
 
 ### Summary
