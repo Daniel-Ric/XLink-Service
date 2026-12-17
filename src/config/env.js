@@ -22,7 +22,8 @@ const schema = Joi.object({
         then: Joi.boolean().truthy("true").falsy("false").default(false),
         otherwise: Joi.boolean().truthy("true").falsy("false").default(true)
     }),
-    MC_GAME_VERSION: Joi.string().default("1.21.62"),
+    MC_GAME_VERSION: Joi.string().default("1.26.71"),
+    MC_NETWORK_PROTOCOL_VERSION: Joi.number().integer().positive().default(2259),
     MC_PLATFORM: Joi.string().default("Windows10"),
     PLAYFAB_TITLE_ID: Joi.string().default("20ca2"),
     ACCEPT_LANGUAGE: Joi.string().default("en-US"),

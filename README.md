@@ -97,7 +97,8 @@ Validated via Joi (`src/config/env.js`).
 | `HTTP_TIMEOUT_MS`  | `15000`       | Timeout for outgoing HTTP calls (ms)                                     |
 | `LOG_LEVEL`        | `info`        | General log level                                                        |
 | `LOG_PRETTY`       | `true` (dev)  | Pretty logs (`true`/`false`), defaults to `false` in production           |
-| `MC_GAME_VERSION`  | `1.21.62`     | Minecraft game version for token generation                              |
+| `MC_GAME_VERSION`  | `1.26.71`     | Minecraft game version for token generation                              |
+| `MC_NETWORK_PROTOCOL_VERSION` | `2259` | Bedrock network protocol for Minecraft token requests |
 | `MC_PLATFORM`      | `Windows10`   | Platform identifier for Minecraft                                        |
 | `PLAYFAB_TITLE_ID` | `20ca2`       | PlayFab Title ID                                                         |
 | `ACCEPT_LANGUAGE`  | `en-US`       | Default `Accept-Language` for TitleHub                                   |

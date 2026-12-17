@@ -1,4 +1,5 @@
 import {randomUUID} from "crypto";
+import {totalmem} from "node:os";
 import jwtLib from "jsonwebtoken";
 
 import {env} from "../config/env.js";
@@ -85,12 +86,14 @@ export async function getMCToken(sessionTicket, {deviceId, ageRange} = {}) {
 
         const gameVersion = env.MC_GAME_VERSION;
         const platform = env.MC_PLATFORM;
-        const playFabTitleId = env.PLAYFAB_TITLE_ID || "20ca2";
+        const playFabTitleId = (env.PLAYFAB_TITLE_ID || "20CA2").toUpperCase();
         const payload = {
-            user: {language: "en", languageCode: "en-US", regionCode: "US", token: sessionTicket, tokentype: "playfab"},
+            user: {language: "en", languageCode: "en-US", regionCode: "US", token: sessionTicket, tokenType: "PlayFab"},
             device: {
                 applicationType: "MinecraftPE",
-                memory: Math.floor(Math.random() * 1000000000000) + 1,
+                memory: String(totalmem()),
+                networkProtocolVersion: env.MC_NETWORK_PROTOCOL_VERSION,
+                isPreview: false,
                 id: deviceId || randomUUID(),
                 gameVersion,
                 platform,
@@ -100,12 +103,13 @@ export async function getMCToken(sessionTicket, {deviceId, ageRange} = {}) {
                 type: platform
             }
         };
-        if (ageRange) payload.user.ageRange = ageRange;
+        payload.user.ageRange = ageRange ?? "Unknown";
         const res = await http.post(AUTH_BASE, payload, {
             maxRedirects: 0,
             headers: {
                 Accept: "application/json",
                 charset: "utf-8",
+                "Session-Id": randomUUID(),
                 "content-type": "application/json",
                 "user-agent": "MCPE/UWP"
             }
