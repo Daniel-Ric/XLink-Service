@@ -484,7 +484,7 @@ Claim returns `result.succeeded` and `result.failed` with `codeOutcome: "unverif
 
 ### Debug & Health
 
-The debug token decoder accepts either one token or a nonempty token map.
+Production omits both debug routes from Express and OpenAPI. The debug token decoder accepts either one token or a nonempty token map.
 
 | Method | Endpoint              | Description                          |
 |-------:|-----------------------|--------------------------------------|

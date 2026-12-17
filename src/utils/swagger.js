@@ -1,4 +1,5 @@
 import swaggerJSDoc from "swagger-jsdoc";
+import {fileURLToPath} from "node:url";
 import {env} from "../config/env.js";
 import {addMissingOpenApiOperations} from "./openapiCompleteness.js";
 import {giftingPaths} from "./giftingOpenApi.js";
@@ -6,6 +7,8 @@ import {messagingPaths} from "./messagingOpenApi.js";
 import {applyInventoryContracts, profileActivityPaths, profileOverviewRequest} from "./profileActivityOpenApi.js";
 
 const serverUrl = env.SWAGGER_SERVER_URL || `http://localhost:${env.PORT}`;
+
+const routeDirectory = fileURLToPath(new URL("../routes/", import.meta.url)).replaceAll("\\", "/");
 
 const options = {
     definition: {
@@ -380,7 +383,7 @@ const options = {
                 }
             }
         }
-    }, apis: ["./src/routes/*.js", "./src/routes/redeem.yaml"]
+    }, apis: [`${routeDirectory}*.js`, `${routeDirectory}redeem.yaml`]
 };
 
 function normalizeCombinedSecurity(spec) {
@@ -401,3 +404,8 @@ function normalizeCombinedSecurity(spec) {
 
 export const swaggerSpec = normalizeCombinedSecurity(addMissingOpenApiOperations(swaggerJSDoc(options)));
 applyInventoryContracts(swaggerSpec);
+
+if (env.NODE_ENV === "production") {
+    delete swaggerSpec.paths["/debug/decode-token"];
+    delete swaggerSpec.paths["/debug/decode-callback"];
+}
