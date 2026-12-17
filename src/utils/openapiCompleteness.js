@@ -56,7 +56,15 @@ const requestContracts = {
     "POST /mpsd/sessions/{scid}/{templateName}/{name}/invite": {required: ["xuid", "titleId"], properties: {xuid: {type: "string"}, titleId: {type: "string"}, contextString: {type: "string"}, context: {type: "string"}}},
     "PATCH /mpsd/sessions/{scid}/{templateName}/{name}/properties": {required: ["customProperties"], properties: {customProperties: {}}},
     "PATCH /mpsd/sessions/{scid}/{templateName}/{name}/members/{label}/properties": {required: ["customProperties"], properties: {customProperties: {}}},
-    "POST /people/batch": {required: ["xuids"], properties: {xuids: {type: "array", minItems: 1, maxItems: 100, items: {type: "string"}}}},
+    "POST /people/batch": {
+        required: ["xuids"], additionalProperties: false,
+        properties: {
+            xuids: {
+                type: "array", minItems: 1, maxItems: 100, uniqueItems: true,
+                items: {type: "string", pattern: "^[1-9][0-9]{0,19}$", description: "Positive unsigned 64-bit Xbox user ID."}
+            }
+        }
+    },
     "POST /presence/title": {required: ["titleId"], properties: {titleId: {type: "string"}, state: {type: "string"}, activity: {type: "object"}}},
     "POST /rta/connect": {properties: {}},
     "POST /rta/{id}/subscribe": {required: ["resourceUri"], properties: {resourceUri: {type: "string", format: "uri", maxLength: 2048}}},

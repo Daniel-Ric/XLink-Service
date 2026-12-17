@@ -691,7 +691,6 @@
                 "exec": [
                   "const j = pm.response.json();",
                   "pm.test('items array exists', ()=> pm.expect(j.items).to.be.an('array'));",
-                  "// Visualizer: quick table",
                   "const template = `<table border='1' cellpadding='6' style='border-collapse:collapse;font-family:Inter,system-ui'>",
                   "<tr><th>TitleId</th><th>Name</th><th>Last Played</th></tr>",
                   "{{#each items}}<tr><td>{{this.titleId}}</td><td>{{this.name}}</td><td>{{this.titleHistory.lastTimePlayed}}</td></tr>{{/each}}",
@@ -3237,13 +3236,19 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/people/search",
+              "raw": "{{baseUrl}}/people/search?q={{sample_gamertag}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "people",
                 "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "{{sample_gamertag}}"
+                }
               ]
             },
             "description": "Generated coverage request for GET /people/search. Review the endpoint-specific variables before execution."

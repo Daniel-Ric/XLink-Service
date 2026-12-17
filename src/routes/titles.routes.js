@@ -61,11 +61,11 @@ router.get("/recent", jwtMiddleware, asyncHandler(async (req, res) => {
     const titlesRaw = await getTitleHub(xuid, xboxliveToken, {
         maxItems: limit, fields: ["detail", "image", "scid", "achievement"], locale
     });
-    const titles = (titlesRaw?.titles || []).slice();
+    const titles = titlesRaw.titles.slice();
 
     titles.sort((a, b) => {
-        const ta = new Date(a?.titleHistory?.lastTimePlayed || 0).getTime();
-        const tb = new Date(b?.titleHistory?.lastTimePlayed || 0).getTime();
+        const ta = Date.parse(a.titleHistory?.lastTimePlayed) || 0;
+        const tb = Date.parse(b.titleHistory?.lastTimePlayed) || 0;
         return tb - ta;
     });
 

@@ -2,7 +2,7 @@ import express from "express";
 import Joi from "joi";
 import {jwtMiddleware} from "../utils/jwt.js";
 import {asyncHandler} from "../utils/async.js";
-import {getGameClips, getScreenshots} from "../services/xbox.service.js";
+import {getGameClips, getScreenshots, isTitleId} from "../services/xbox.service.js";
 import {badRequest} from "../utils/httpError.js";
 
 const router = express.Router();
@@ -65,6 +65,7 @@ router.get("/clips", jwtMiddleware, asyncHandler(async (req, res) => {
     });
     const {value, error} = schema.validate(req.query);
     if (error) throw badRequest(error.message);
+    if (value.titleId && !isTitleId(value.titleId)) throw badRequest("Invalid titleId");
     const data = await getGameClips(xuid, xboxliveToken, value);
     res.json(data);
 }));
@@ -119,6 +120,7 @@ router.get("/screenshots", jwtMiddleware, asyncHandler(async (req, res) => {
     });
     const {value, error} = schema.validate(req.query);
     if (error) throw badRequest(error.message);
+    if (value.titleId && !isTitleId(value.titleId)) throw badRequest("Invalid titleId");
     const data = await getScreenshots(xuid, xboxliveToken, value);
     res.json(data);
 }));

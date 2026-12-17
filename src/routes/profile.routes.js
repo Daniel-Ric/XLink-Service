@@ -51,7 +51,8 @@ router.get("/me", jwtMiddleware, asyncHandler(async (req, res) => {
     const {xuid} = req.user;
     const xboxliveToken = req.headers["x-xbl-token"];
     if (!xboxliveToken) throw badRequest("Missing x-xbl-token header");
-    const settings = req.query.settings || "GameDisplayPicRaw,Gamerscore,Gamertag";
+    const {value: settings, error} = Joi.string().trim().default("GameDisplayPicRaw,Gamerscore,Gamertag").validate(req.query.settings);
+    if (error) throw badRequest(error.message);
     const profile = await getProfileSettings(xuid, xboxliveToken, settings);
     res.json(profile);
 }));
@@ -86,7 +87,7 @@ router.get("/titles", jwtMiddleware, asyncHandler(async (req, res) => {
     const {xuid} = req.user;
     const xboxliveToken = req.headers["x-xbl-token"];
     if (!xboxliveToken) throw badRequest("Missing x-xbl-token header");
-    const locale = req.headers["accept-language"]; // wird in den Service durchgereicht
+    const locale = req.headers["accept-language"];
     const titles = await getTitleHub(xuid, xboxliveToken, {locale});
     res.json(titles);
 }));

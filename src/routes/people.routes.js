@@ -10,6 +10,7 @@ import {
     getPeopleHubUserByXuid,
     getPeopleSocial,
     getPresenceBatch,
+    isXuid,
     mutateSocialRelationship,
     searchPeopleHub
 } from "../services/xbox.service.js";
@@ -68,11 +69,12 @@ router.get("/search", jwtMiddleware, asyncHandler(async (req, res) => {
 
 router.post("/batch", jwtMiddleware, asyncHandler(async (req, res) => {
     const schema = Joi.object({
-        xuids: Joi.array().items(Joi.string()).min(1).max(100).required()
-    });
+        xuids: Joi.array().items(Joi.string().max(20)).min(1).max(100).unique().required()
+    }).required();
     const {value, error} = schema.validate(req.body);
     if (error) throw badRequest(error.message);
 
+    if (!value.xuids.every(isXuid)) throw badRequest("Invalid XUID list");
     const data = await getPeopleHubBatch(value.xuids, requireXblToken(req), {
         locale: req.headers["accept-language"]
     });
