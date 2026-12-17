@@ -1,11 +1,13 @@
 import express from "express";
 import Joi from "joi";
 import {jwtMiddleware} from "../utils/jwt.js";
-import {asyncHandler} from "../utils/async.js";
+import {asyncHandler, responseSignal} from "../utils/async.js";
 import {aggregateXboxStats, getProfileSettings, getTitleHub, getXboxStats} from "../services/xbox.service.js";
-import {getInventoryEntity, getPlayFabInventory} from "../services/playfab.service.js";
-import {getMCInventory, getMCToken, getTopCreators} from "../services/minecraft.service.js";
-import {badGateway, badRequest} from "../utils/httpError.js";
+import {
+    getEntityToken, getInventoryEntity, getPlayFabInventory, getPlayFabProfileVersion, getPlayFabStatistics, getPlayFabTransactionHistory
+} from "../services/playfab.service.js";
+import {getMCInventory, getMCReportCounter, getMCSubscriptions, getMCToken, getTopCreators} from "../services/minecraft.service.js";
+import {HttpError, badGateway, badRequest} from "../utils/httpError.js";
 import {assertTokenBinding} from "../utils/tokenBinding.js";
 
 const router = express.Router();
@@ -16,6 +18,42 @@ function inventoryItems(items, includeReceipt, service) {
     }
     if (includeReceipt) return items;
     return items.map(({Receipt, receipt, ...rest}) => rest);
+}
+
+async function getProfileActivity(options, mcToken, entityData, signal) {
+    const errors = {};
+    async function optional(flag, read) {
+        if (!options[flag]) return;
+        try {
+            return await read();
+        } catch (err) {
+            if (!(err instanceof HttpError)) throw err;
+            errors[flag] = err.status;
+            return null;
+        }
+    }
+
+    const [subscriptions, reportStatus, version, stats, transactionHistory] = await Promise.all([
+        optional("includeSubscriptions", () => getMCSubscriptions(mcToken)),
+        optional("includeReportStatus", () => getMCReportCounter(mcToken)),
+        optional("includeProfileVersion", async () => {
+            const profileEntity = entityData.Entity.Type === "title_player_account" ? entityData : await getEntityToken(options.sessionTicket);
+            return getPlayFabProfileVersion(profileEntity);
+        }),
+        optional("includeStatistics", () => getPlayFabStatistics(options.sessionTicket)),
+        optional("includeTransactions", () => getPlayFabTransactionHistory(entityData, options.sessionTicket, "default", signal))
+    ]);
+
+    return {
+        minecraft: {subscriptions, reportStatus},
+        playfab: {
+            ...(options.includeProfileVersion && {profileVersion: version?.profileVersion ?? null, profileVersionEntity: version?.entity ?? null}),
+            ...(options.includeStatistics && {statistics: stats?.statistics ?? null, loginCount: stats?.loginCount ?? null}),
+            ...(options.includeTransactions && {transactionCount: transactionHistory?.totalCount ?? null}),
+            transactionHistory
+        },
+        errors: Object.keys(errors).length ? errors : undefined
+    };
 }
 
 /**
@@ -138,7 +176,12 @@ router.post("/overview", jwtMiddleware, asyncHandler(async (req, res) => {
         sessionTicket: Joi.string().optional(),
         playFabId: Joi.string().trim().optional(),
         entityType: Joi.string().valid("title_player_account", "master_player_account"),
-        includeReceipt: Joi.boolean().default(false)
+        includeReceipt: Joi.boolean().default(false),
+        includeSubscriptions: Joi.boolean().default(false),
+        includeReportStatus: Joi.boolean().default(false),
+        includeProfileVersion: Joi.boolean().default(false),
+        includeStatistics: Joi.boolean().default(false),
+        includeTransactions: Joi.boolean().default(false)
     });
 
     if (Array.isArray(req.body)) throw badRequest("Expected a JSON object");
@@ -152,9 +195,18 @@ router.post("/overview", jwtMiddleware, asyncHandler(async (req, res) => {
     if (error) throw badRequest(error.message);
 
     let mcToken = req.headers["x-mc-token"] || null;
+    const minecraftActivity = value.includeSubscriptions || value.includeReportStatus;
+    const requiresDefaultEntity = value.includeProfileVersion || value.includeTransactions;
+    const playFabActivity = requiresDefaultEntity || value.includeStatistics;
+    if (minecraftActivity && !mcToken && !value.sessionTicket) {
+        throw badRequest("Missing x-mc-token header or sessionTicket");
+    }
     assertTokenBinding(req.user, "minecraft", mcToken);
-    if ((value.entityType || value.playFabId) && !value.sessionTicket) {
+    if ((playFabActivity || value.entityType || value.playFabId) && !value.sessionTicket) {
         throw badRequest("sessionTicket is required for PlayFab activity");
+    }
+    if (value.playFabId && requiresDefaultEntity) {
+        throw badRequest("Omit playFabId when requesting profile version or transactions");
     }
     res.setHeader("Cache-Control", "no-store");
 
@@ -192,18 +244,21 @@ router.post("/overview", jwtMiddleware, asyncHandler(async (req, res) => {
         }
     }
 
+    const activity = await getProfileActivity(value, mcToken, entityData, responseSignal(res));
     res.json({
         user: {xuid, gamertag},
         profile,
         stats: {aggregated, raw: statsRaw},
-        playfab,
+        playfab: playfab && {...playfab, ...activity.playfab},
         minecraft: {
             requested: Boolean(mcToken || value.sessionTicket),
             mcToken: Boolean(mcToken),
             entitlementsCount: mcInventory?.length || 0,
-            entitlements: mcInventory || []
+            entitlements: mcInventory || [],
+            ...activity.minecraft
         },
-        topCreators
+        topCreators,
+        errors: activity.errors
     });
 }));
 

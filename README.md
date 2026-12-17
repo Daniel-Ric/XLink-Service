@@ -329,8 +329,30 @@ curl -X POST http://localhost:3000/debug/decode-token   -H "Authorization: Beare
 |-------:|--------------------|--------------------------------------------|---------------|
 | GET    | `/profile/me`      | Profile settings (selectable fields)       | `x-xbl-token` |
 | GET    | `/profile/titles`  | User's TitleHub list                       | `x-xbl-token` |
-| POST   | `/profile/overview`| Combined profile, stats, optional inventory| `x-xbl-token` |
+| POST   | `/profile/overview`| Profile, Xbox stats and optional account details | `x-xbl-token` |
 | GET    | `/titles/recent`   | Recently played (sorted)                   | `x-xbl-token` |
+
+#### Optional profile details
+
+Each flag defaults to `false`. Send only the flags you need with your bearer JWT and matching `x-xbl-token`. The two Minecraft options accept either the matching `x-mc-token` header or a bound `sessionTicket` in the JSON body. All PlayFab options require the bound `sessionTicket`.
+
+| Request flag | Response field | Contents |
+|---|---|---|
+| `includeSubscriptions` | `minecraft.subscriptions` | Active and expired subscriptions from Minecraft Entitlements only, grouped by product |
+| `includeReportStatus` | `minecraft.reportStatus` | Report warning threshold |
+| `includeProfileVersion` | `playfab.profileVersion` | Title profile version, identified by `playfab.profileVersionEntity` |
+| `includeStatistics` | `playfab.statistics`, `playfab.loginCount` | Player statistics and an optional login count |
+| `includeTransactions` | `playfab.transactionHistory`, `playfab.transactionCount` | All available transactions and the number of unique transaction IDs in the default collection |
+
+```bash
+curl -X POST http://localhost:3000/profile/overview \
+  -H "Authorization: Bearer <JWT>" \
+  -H "x-xbl-token: <XBOX_LIVE_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"sessionTicket":"<PLAYFAB_SESSION_TICKET>","includeSubscriptions":true,"includeReportStatus":true,"includeProfileVersion":true,"includeStatistics":true,"includeTransactions":true}'
+```
+
+Omit `playFabId` when requesting the profile version or transactions. These calls use the signed-in player. For any of these options, a supplied `x-mc-token` must match the bearer session. If an optional upstream call fails, that section is `null` and the top-level `errors` object records its HTTP status under the request flag, for example `{"errors":{"includeStatistics":403}}`. Other successful sections remain available.
 
 `topCreators` ranks up to five creators using IDs from receipts or inventory entries. The overview prefers Minecraft entitlements when PlayFab has more inventory pages or yields no creator IDs. The ranking reflects the available items and may be incomplete.
 
@@ -408,7 +430,7 @@ xLink reads the creation date from [PlayFab GetAccountInfo](https://learn.micros
 
 xLink fixes the end time at the start of the scan, reads every page in each [six-month window](https://learn.microsoft.com/en-us/xbox/playfab/economy-monetization/economy-v2/inventory/transaction-history) and counts each `TransactionId` once. Adjacent windows share an inclusive boundary. Each entry in `windows` reports `since`, `until`, `pagesFetched` and `uniqueCount` for newly encountered IDs. Their counts add up to `totalCount`. The response also reports the overall `pagesFetched` and `duplicatesRemoved`, with `continuationToken` set to `null`.
 
-`totalCount` includes purchases, redemptions and inventory updates visible to the selected entity and collection. PlayFab can omit older events, so the count may fall short of the lifetime total.
+`totalCount` includes purchases, redemptions and inventory updates visible to the selected entity and collection. PlayFab can omit older events, so the count may fall short of the lifetime total. With `includeTransactions: true`, `POST /profile/overview` returns the same scan for the default collection and copies `totalCount` to `playfab.transactionCount`. If the scan fails, both `playfab.transactionHistory` and `playfab.transactionCount` are `null` and `errors.includeTransactions` contains the HTTP status.
 
 **Choosing a mode** · Omit all paging and date fields for an automatic scan or explicitly set `all` to `true`. For one page, set `all` to `false` or supply `count`, `since` or `continuationToken`. Combining `all: true` with `count`, `since`, `until` or `continuationToken` returns HTTP 400.
 

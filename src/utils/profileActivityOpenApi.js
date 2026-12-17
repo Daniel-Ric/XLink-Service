@@ -67,11 +67,41 @@ const transactionHistory = record({
 const flag = {type: "boolean", default: false};
 export const profileOverviewRequest = {
     type: "object",
+    description: "Subscriptions and report status require a bound x-mc-token or sessionTicket. Profile version, statistics and transactions require a bound sessionTicket. When requesting activity, any supplied Minecraft token must match the session.",
     properties: {
         sessionTicket,
         entityType,
-        playFabId: text,
-        includeReceipt: flag
+        playFabId: {...text, description: "Omit when requesting profile version or transactions."},
+        includeReceipt: flag,
+        includeSubscriptions: {...flag, description: "Include minecraft.subscriptions exclusively from Minecraft Entitlements."},
+        includeReportStatus: {...flag, description: "Include minecraft.reportStatus."},
+        includeProfileVersion: {...flag, description: "Include the title profile version and its entity."},
+        includeStatistics: {...flag, description: "Include playfab.statistics and playfab.loginCount."},
+        includeTransactions: {...flag, description: "Scan all available history for the default collection. Include playfab.transactionHistory and playfab.transactionCount."}
+    }
+};
+
+const overview = {
+    type: "object",
+    description: "Requested activity fields are null on upstream failure. The errors object maps each failed request flag to its HTTP status.",
+    properties: {
+        user: {type: "object"}, profile: {type: "object"}, stats: {type: "object"}, topCreators: records,
+        minecraft: {
+            type: "object", properties: {
+                requested: {type: "boolean"}, mcToken: {type: "boolean"}, entitlementsCount: {type: "integer"},
+                entitlements: records, subscriptions: {...subscriptions, nullable: true}, reportStatus: {...reportStatus, nullable: true}
+            }
+        },
+        playfab: {
+            type: "object", nullable: true, properties: {
+                entity, itemsCount: {type: "integer"}, items: records, continuationToken: optionalText,
+                profileVersionEntity: {...entity, nullable: true},
+                profileVersion: {...profileVersion, nullable: true}, statistics: {...records, nullable: true},
+                loginCount, transactionCount: {...transactionCount, nullable: true},
+                transactionHistory: {...transactionHistory, nullable: true}
+            }
+        },
+        errors: {type: "object", additionalProperties: {type: "integer"}, example: {includeStatistics: 502}}
     }
 };
 
@@ -144,6 +174,7 @@ export const profileActivityPaths = {
             })
         }
     },
+    "/profile/overview": {post: {responses: responses("Aggregated overview for the current user", overview)}}
 };
 
 export function applyInventoryContracts(spec) {

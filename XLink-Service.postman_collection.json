@@ -620,7 +620,7 @@
           }
         },
         {
-          "name": "POST /profile/overview (profile + stats + optional inventories)",
+          "name": "POST /profile/overview (optional Minecraft and PlayFab details)",
           "request": {
             "method": "POST",
             "header": [
@@ -639,10 +639,10 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"sessionTicket\": \"{{sessionTicket}}\",\n  \"playFabId\": \"{{playFabId}}\",\n  \"includeReceipt\": false\n}"
+              "raw": "{\n  \"sessionTicket\": \"{{sessionTicket}}\",\n  \"includeReceipt\": false,\n  \"includeSubscriptions\": true,\n  \"includeReportStatus\": true,\n  \"includeProfileVersion\": true,\n  \"includeStatistics\": true,\n  \"includeTransactions\": true\n}"
             },
             "url": "{{baseUrl}}/profile/overview",
-            "description": "Combined view with aggregated Xbox stats and, if provided, PlayFab + Minecraft entitlements."
+            "description": "All detail flags default to false. Subscriptions come exclusively from Minecraft Entitlements. Use credentials from the same login. Omit playFabId when requesting profile version or transaction history. Inventory and transactions default to the master account. Set entityType to title_player_account for the title scope. profileVersionEntity identifies the title profile. With includeTransactions enabled, playfab.transactionHistory contains all visible transactions for the default collection. playfab.transactionCount counts unique IDs across all six-month windows. If the scan fails both values are null and errors.includeTransactions contains the HTTP status."
           },
           "event": [
             {
