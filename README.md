@@ -408,10 +408,17 @@ In single-page mode, [PlayFab Inventory/GetTransactionHistory](https://learn.mic
 |-------:|-----------------------------|--------------------------------------------------|
 | POST   | `/playfab/account`          | PlayFab account info via SessionTicket           |
 | POST   | `/playfab/profile`          | Player profile via SessionTicket/PlayFabId       |
+| POST   | `/playfab/profile/version`  | Current profile version for the default entity  |
+| POST   | `/playfab/statistics`       | Available player statistics and login count     |
 | POST   | `/playfab/catalog`          | Catalog items (optional catalog version)         |
 | POST   | `/playfab/titledata`        | TitleData values (optional keys)                 |
 | POST   | `/playfab/userdata`         | UserData (optional keys or PlayFabId)            |
 | POST   | `/playfab/userdata/readonly`| UserReadOnlyData (optional keys or PlayFabId)    |
+
+For `/playfab/profile/version` and `/playfab/statistics`, send the bearer JWT and `{"sessionTicket":"<PLAYFAB_SESSION_TICKET>"}` from the same session.
+
+* The version response includes `entity` (`Type`, `Id`) and `profileVersion` from PlayFab's `/Profile/GetProfile` field `data.Profile.VersionNumber`.
+* The statistics response includes `statistics` from `/Client/GetPlayerStatistics` and `loginCount`. The count is `null` unless PlayFab returns an explicit, valid `LoginCount` statistic. Availability depends on the title.
 
 ### Redeem
 

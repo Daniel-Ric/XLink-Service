@@ -3,9 +3,12 @@ import Joi from "joi";
 import {jwtMiddleware} from "../utils/jwt.js";
 import {asyncHandler} from "../utils/async.js";
 import {
+    getEntityToken,
     getPlayFabAccountInfo,
     getPlayFabCatalog,
     getPlayFabPlayerProfile,
+    getPlayFabProfileVersion,
+    getPlayFabStatistics,
     getPlayFabTitleData,
     getPlayFabUserData,
     getPlayFabUserReadOnlyData
@@ -307,6 +310,23 @@ router.post("/userdata/readonly", jwtMiddleware, asyncHandler(async (req, res) =
     if (error) throw badRequest(error.message);
     const data = await getPlayFabUserReadOnlyData(value.sessionTicket, value.keys, value.playFabId);
     res.json(data);
+}));
+
+const sessionSchema = Joi.object({sessionTicket: Joi.string().trim().strict().required()}).required();
+
+router.post("/profile/version", jwtMiddleware, asyncHandler(async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const {value, error} = sessionSchema.validate(req.body);
+    if (error) throw badRequest(error.message);
+    const entityData = await getEntityToken(value.sessionTicket);
+    res.json(await getPlayFabProfileVersion(entityData));
+}));
+
+router.post("/statistics", jwtMiddleware, asyncHandler(async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const {value, error} = sessionSchema.validate(req.body);
+    if (error) throw badRequest(error.message);
+    res.json(await getPlayFabStatistics(value.sessionTicket));
 }));
 
 export default router;

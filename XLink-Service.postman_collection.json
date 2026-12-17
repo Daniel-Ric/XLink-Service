@@ -1095,6 +1095,42 @@
           }
         },
         {
+          "name": "POST /playfab/profile/version",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionTicket\": \"{{sessionTicket}}\"\n}"
+            },
+            "url": "{{baseUrl}}/playfab/profile/version",
+            "description": "Returns the default entity and its profileVersion from PlayFab Profile/GetProfile. Send the sessionTicket bound to the current JWT and omit playFabId."
+          }
+        },
+        {
+          "name": "POST /playfab/statistics",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionTicket\": \"{{sessionTicket}}\"\n}"
+            },
+            "url": "{{baseUrl}}/playfab/statistics",
+            "description": "Returns the player statistics available to this session. loginCount is null unless PlayFab supplies a valid LoginCount statistic."
+          }
+        },
+        {
           "name": "POST /playfab/catalog (GetCatalogItems)",
           "request": {
             "method": "POST",

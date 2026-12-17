@@ -8,6 +8,11 @@ function record(properties) {
 
 const entity = record({Type: text, Id: text});
 const entityType = {...text, enum: ["master_player_account", "title_player_account"], default: "master_player_account"};
+const profileVersion = {type: "integer", description: "VersionNumber of the default PlayFab entity profile."};
+const loginCount = {
+    type: "integer", minimum: 0, nullable: true,
+    description: "Null unless PlayFab returns an explicit, valid LoginCount statistic."
+};
 const transactionPage = {
     entity, collectionId: text, transactions: records,
     pageCount: {type: "integer", minimum: 0, description: "Length of the returned transactions array in either mode."},
@@ -64,6 +69,20 @@ function playFabRequest(fields = {}, constraints = {}) {
 }
 
 export const profileActivityPaths = {
+    "/playfab/profile/version": {
+        post: {
+            summary: "Read the default PlayFab entity profile version", tags: ["PlayFab"], security: [{BearerAuth: []}],
+            requestBody: playFabRequest(),
+            responses: responses("Entity and profile version from Profile/GetProfile.", record({entity, profileVersion}))
+        }
+    },
+    "/playfab/statistics": {
+        post: {
+            summary: "Read the signed-in player's PlayFab statistics", tags: ["PlayFab"], security: [{BearerAuth: []}],
+            requestBody: playFabRequest(),
+            responses: responses("Statistics from Client/GetPlayerStatistics.", record({statistics: records, loginCount}))
+        }
+    },
     "/inventory/playfab/transactions": {
         post: {
             summary: "Read all available PlayFab inventory transactions or one page", tags: ["Inventory"], security: [{BearerAuth: []}],

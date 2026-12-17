@@ -128,6 +128,32 @@ function playerEntity(entityData) {
     return {Type, Id};
 }
 
+export async function getPlayFabProfileVersion(entityData) {
+    const entity = playerEntity(entityData);
+    const data = await readPlayFab("Profile/GetProfile", {Entity: entity, IncludeStatistics: false}, {
+        "X-EntityToken": entityData.EntityToken
+    }, "profile version");
+    const profileVersion = data?.Profile?.VersionNumber;
+    const profileEntity = data?.Profile?.Entity;
+    if (!Number.isSafeInteger(profileVersion) || profileVersion < 0 ||
+        (profileEntity != null && (profileEntity.Id !== entity.Id || profileEntity.Type !== entity.Type))) {
+        throw badGateway("Invalid PlayFab profile version");
+    }
+    return {entity, profileVersion};
+}
+
+export async function getPlayFabStatistics(sessionTicket) {
+    if (!sessionTicket) throw badRequest("sessionTicket is required");
+    const data = await readPlayFab("Client/GetPlayerStatistics", {}, {"X-Authorization": sessionTicket}, "player statistics");
+    const statistics = data?.Statistics;
+    if (!Array.isArray(statistics) || statistics.some(entry => typeof entry?.StatisticName !== "string" ||
+        !entry.StatisticName.trim() || !Number.isFinite(entry.Value))) {
+        throw badGateway("Invalid PlayFab player statistics");
+    }
+    const count = statistics.find(entry => entry.StatisticName === "LoginCount")?.Value;
+    return {statistics, loginCount: Number.isSafeInteger(count) && count >= 0 ? count : null};
+}
+
 export async function getPlayFabTransactions(entityData, {collectionId = "default", count = 50, continuationToken, since, until} = {}, signal) {
     const entity = playerEntity(entityData);
     const body = {Entity: entity, CollectionId: collectionId, Count: count};
