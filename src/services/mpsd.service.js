@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import {badRequest} from "../utils/httpError.js";
+import {badGateway, badRequest, notFound} from "../utils/httpError.js";
 import {xsapiRequest} from "./xsapiHttp.service.js";
 import {env} from "../config/env.js";
 
@@ -12,12 +12,28 @@ function sessionKey(ref) {
     return `${ref.scid}/${ref.templateName}/${ref.name}`.toLowerCase();
 }
 
+function cacheKey(ref, ownerId) {
+    return JSON.stringify([ownerId, sessionKey(ref)]);
+}
+
+function updateCachedSession(ref, response, ownerId) {
+    if (response.status === 204) {
+        if (ref) sessions.delete(cacheKey(ref, ownerId));
+        return {...response, data: null};
+    }
+    if (!response.data || typeof response.data !== "object" || Array.isArray(response.data)) {
+        throw badGateway("Invalid MPSD session response");
+    }
+    rememberMpsdSession(ref, response.data, ownerId);
+    return response;
+}
+
 export function rememberMpsdSession(ref, data = {}, ownerId) {
-    if (!ref?.scid || !ref?.templateName || !ref?.name) return null;
-    const key = sessionKey(ref);
+    if (!ownerId || !ref?.scid || !ref?.templateName || !ref?.name) return null;
+    const key = cacheKey(ref, ownerId);
     const now = Date.now();
     const record = {
-        id: key,
+        id: sessionKey(ref),
         ref,
         data,
         ownerId,
@@ -31,15 +47,16 @@ export function rememberMpsdSession(ref, data = {}, ownerId) {
 
 function parseContentLocation(value) {
     if (!value) return null;
-    const url = new URL(value, MPSD_BASE);
-    const parts = url.pathname.split("/").filter(Boolean);
-    const serviceConfigIndex = parts.findIndex(part => part.toLowerCase() === "serviceconfigs");
-    if (serviceConfigIndex === -1 || parts.length < serviceConfigIndex + 6) return null;
-    return {
-        scid: parts[serviceConfigIndex + 1],
-        templateName: parts[serviceConfigIndex + 3],
-        name: parts[serviceConfigIndex + 5]
-    };
+    try {
+        const url = new URL(value, MPSD_BASE);
+        const parts = url.pathname.match(/^\/serviceconfigs\/([^/]+)\/sessiontemplates\/([^/]+)\/sessions\/([^/]+)\/?$/i);
+        if (!parts) return null;
+        const [scid, templateName, name] = parts.slice(1).map(decodeURIComponent);
+        if ([scid, templateName, name].some(part => /[/\\]/.test(part))) return null;
+        return {scid, templateName, name};
+    } catch {
+        return null;
+    }
 }
 
 function refUrl(ref) {
@@ -132,41 +149,38 @@ export function listMpsdSessions(ownerId) {
 }
 
 export async function getSession(ref, authContext) {
-    const response = await xsapiRequest({
-        method: "GET",
-        url: refUrl(ref),
-        contractVersion: CONTRACT_VERSION,
-        authContext
-    });
-    rememberMpsdSession(ref, response.data, authContext.xuid);
-    return response;
+    try {
+        const response = await xsapiRequest({
+            method: "GET",
+            url: refUrl(ref),
+            contractVersion: CONTRACT_VERSION,
+            authContext
+        });
+        if (response.status === 204) throw notFound("MPSD session not found");
+        return updateCachedSession(ref, response, authContext.xuid);
+    } catch (error) {
+        if (error.status === 404) sessions.delete(cacheKey(ref, authContext.xuid));
+        throw error;
+    }
 }
 
 export async function queryActivities({scid, xuids = [], socialGroup = "people", include = "relatedInfo,customProperties"} = {}, authContext = {}) {
     if (!scid) throw badRequest("scid is required");
-    const xuid = authContext.xuid;
+    if (!xuids.length && !authContext.xuid) throw badRequest("Authenticated user has no XUID");
     const body = {
         type: "activity",
         scid,
-        owners: {
-            ...(Array.isArray(xuids) && xuids.length ? {xuids} : {}),
-            people: {
-                moniker: socialGroup,
-                ...(xuid ? {monikerXuid: xuid} : {})
-            }
-        }
+        owners: xuids.length ? {xuids} : {people: {moniker: socialGroup, monikerXuid: authContext.xuid}}
     };
     const response = await xsapiRequest({
         method: "POST",
-        url: `${MPSD_BASE}/handles/query?include=${encodeURIComponent(include)}`,
+        url: `${MPSD_BASE}/handles/query?include=${include.split(",").map(encodeURIComponent).join(",")}`,
         body,
         contractVersion: CONTRACT_VERSION,
         authContext
     });
-    return {
-        ...response,
-        activities: response.data?.results || []
-    };
+    if (!Array.isArray(response.data?.results)) throw badGateway("Invalid MPSD activities response");
+    return {...response, activities: response.data.results};
 }
 
 export async function publishSession(ref, config, authContext = {}) {
@@ -179,13 +193,13 @@ export async function publishSession(ref, config, authContext = {}) {
         headers: {"If-None-Match": "*"},
         contractVersion: CONTRACT_VERSION,
         authContext,
-        validateStatus: s => s === 201
+        validateStatus: s => s === 201 || s === 204
     });
-    rememberMpsdSession(fullRef, response.data, authContext.xuid);
-    if (config.writeActivity !== false) {
+    const result = updateCachedSession(fullRef, response, authContext.xuid);
+    if (response.status !== 204 && config.writeActivity !== false) {
         await writeActivity(fullRef, authContext);
     }
-    return {...response, ref: fullRef};
+    return {...result, ref: fullRef};
 }
 
 export async function joinSession(handleId, config, authContext = {}) {
@@ -207,11 +221,11 @@ export async function joinSession(handleId, config, authContext = {}) {
         headers: {"If-Match": "*"},
         contractVersion: CONTRACT_VERSION,
         authContext,
-        validateStatus: s => s === 200
+        validateStatus: s => s === 200 || s === 204
     });
-    const ref = parseContentLocation(response.headers?.["content-location"]);
-    if (ref) rememberMpsdSession(ref, response.data, authContext.xuid);
-    return {...response, ref};
+    const ref = parseContentLocation(response.headers?.["content-location"] || response.headers?.["Content-Location"]);
+    if (response.status !== 204 && !ref) throw badGateway("Invalid MPSD session Content-Location");
+    return {...updateCachedSession(ref, response, authContext.xuid), ref};
 }
 
 export async function writeActivity(ref, authContext = {}) {
@@ -228,9 +242,10 @@ export async function writeActivity(ref, authContext = {}) {
             version: 1
         },
         contractVersion: CONTRACT_VERSION,
+        allowEmptyResponse: true,
         authContext
     });
-    return response;
+    return {...response, data: response.data || null};
 }
 
 export async function inviteToSession(ref, {xuid, titleId, contextString, context} = {}, authContext = {}) {
@@ -274,8 +289,7 @@ export async function setSessionCustomProperties(ref, customProperties, authCont
         authContext,
         validateStatus: s => s === 200 || s === 204
     });
-    rememberMpsdSession(ref, response.data, authContext.xuid);
-    return response;
+    return updateCachedSession(ref, response, authContext.xuid);
 }
 
 export async function setMemberCustomProperties(ref, label, customProperties, authContext = {}) {
@@ -297,8 +311,7 @@ export async function setMemberCustomProperties(ref, label, customProperties, au
         authContext,
         validateStatus: s => s === 200 || s === 204
     });
-    rememberMpsdSession(ref, response.data, authContext.xuid);
-    return response;
+    return updateCachedSession(ref, response, authContext.xuid);
 }
 
 export async function closeSession(ref, authContext = {}) {
@@ -315,6 +328,6 @@ export async function closeSession(ref, authContext = {}) {
         authContext,
         validateStatus: s => s === 200 || s === 204
     });
-    sessions.delete(sessionKey(ref));
+    sessions.delete(cacheKey(ref, authContext.xuid));
     return response;
 }

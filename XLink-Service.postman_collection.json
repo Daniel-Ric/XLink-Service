@@ -2,7 +2,7 @@
   "info": {
     "name": "XLink-Service API (Xbox + Minecraft) – Postman Collection",
     "_postman_id": "f6f0a9ad-8b9a-4a2f-8b9f-ult-000000000001",
-    "description": "A comprehensive Postman collection for the local REST API in your project. Includes ALL routes, extensive variables, examples, workflows, pre-request scripts, tests, dynamic helpers, and Postman Visualizer examples.\n\nAssumptions:\n- Server runs at http://localhost:3000\n- JWT secret is configured and you'll obtain a JWT via /auth/callback.\n- Xbox Live / PlayFab / Minecraft tokens are returned by /auth/callback.\n\nTips:\n- Use the folders in order (Health → Auth → Lookup → Profile → Titles → Captures → People → Presence → Achievements → Stats → Inventory → PlayFab → Minecraft → Debug → Workflows → Negative Tests → Utilities & Visualizers).\n- Collection-level auth uses Bearer {{jwt}}. Many routes also require header x-xbl-token ({{x_xbl_token}}) and some require x-mc-token ({{x_mc_token}}).\n- Tests save important values (jwt, x_xbl_token, x_mc_token, x_playfab_token, x_redeem_token, sessionTicket, playFabId, xuid) into collection variables automatically.",
+    "description": "A comprehensive Postman collection for the local REST API in your project. Includes ALL routes, extensive variables, examples, workflows, pre-request scripts, tests, dynamic helpers, and Postman Visualizer examples.\n\nAssumptions:\n- Server runs at http://localhost:3000\n- JWT secret is configured and you'll obtain a JWT via /auth/callback.\n- Xbox Live / PlayFab / Minecraft tokens are returned by /auth/callback.\n\nTips:\n- Use the folders in order (Health → Auth → Lookup → Profile → Titles → Captures → People → Presence → Achievements → Stats → Inventory → PlayFab → Minecraft → Debug → Workflows → Negative Tests → Utilities & Visualizers).\n- Collection-level auth uses Bearer {{jwt}}. Many routes also require header x-xbl-token ({{x_xbl_token}}) and some require x-mc-token ({{x_mc_token}}).\n- Tests save important values (jwt, x_xbl_token, xblToken, x_mc_token, x_playfab_token, x_redeem_token, sessionTicket, playFabId, xuid) into collection variables automatically.\n- Inbox actions and gift responses are skipped until inbox_action matches the exact path of the intended request. Destructive examples also require editing confirm to true.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "version": {
       "major": 2,
@@ -26,22 +26,17 @@
       "script": {
         "type": "text/javascript",
         "exec": [
-          "// Collection-level Pre-Request Script",
           "(function () {",
-          "  // Add dynamic default headers if variables are set",
           "  const addHeader = (k, v) => { if (!v) return; if (!pm.request.headers.has(k)) pm.request.headers.add({ key: k, value: v }); };",
           "  addHeader('Accept', 'application/json');",
           "  addHeader('Accept-Language', pm.collectionVariables.get('accept_language'));",
-          "  // Auto-add XBL token to XBL-backed routes (best effort)",
           "  const needsXbl = pm.request.url.toString().match(/\\/(presence|profile|titles|captures|people|achievements|stats|lookup)/);",
           "  const xbl = pm.collectionVariables.get('x_xbl_token');",
           "  if (needsXbl && xbl && !pm.request.headers.has('x-xbl-token')) { pm.request.headers.add({ key: 'x-xbl-token', value: xbl }); }",
-          "  // Auto-add MC token for inventory endpoints",
           "  if (pm.request.url.toString().includes('/inventory/minecraft') && !pm.request.headers.has('x-mc-token')) {",
           "    const mc = pm.collectionVariables.get('x_mc_token');",
           "    if (mc) pm.request.headers.add({ key: 'x-mc-token', value: mc });",
           "  }",
-          "  // Helper: nowISO variable",
           "  pm.variables.set('nowISO', new Date().toISOString());",
           "})();"
         ]
@@ -52,7 +47,6 @@
       "script": {
         "type": "text/javascript",
         "exec": [
-          "// Collection-level Tests",
           "pm.test('Status code is < 500', function () {",
           "  pm.expect(pm.response.code).to.be.below(500);",
           "});"
@@ -112,6 +106,12 @@
       "value": "",
       "type": "string",
       "description": "Format: XBL3.0 x={uhs};{xstsToken}"
+    },
+    {
+      "key": "xblToken",
+      "value": "",
+      "type": "string",
+      "description": "Raw Xbox user token from the same login for x-xbl-user-token. Separate from the Xbox XSTS header."
     },
     {
       "key": "x_mc_token",
@@ -245,6 +245,72 @@
       "key": "ms_refresh_token",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "wishlist_item_id",
+      "value": "",
+      "type": "string",
+      "description": "Marketplace item UUID for the requested change"
+    },
+    {
+      "key": "inbox_instance_id",
+      "value": "",
+      "type": "string",
+      "description": "Instance ID returned for the message"
+    },
+    {
+      "key": "inbox_report_id",
+      "value": "",
+      "type": "string",
+      "description": "Report ID returned for the same message"
+    },
+    {
+      "key": "inbox_category",
+      "value": "news",
+      "type": "string",
+      "description": "Category key from the inbox, for example news, realms, marketplacepass, gifts or feedback."
+    },
+    {
+      "key": "inbox_session_id",
+      "value": "",
+      "type": "string",
+      "description": "Optional messaging Session-Id. Enable the corresponding header when resuming a session."
+    },
+    {
+      "key": "inbox_invitation_id",
+      "value": "",
+      "type": "string",
+      "description": "Invitation ID from the invites endpoint."
+    },
+    {
+      "key": "inbox_button_id",
+      "value": "",
+      "type": "string",
+      "description": "Button ID from the selected message."
+    },
+    {
+      "key": "inbox_sentiment_option",
+      "value": "",
+      "type": "string",
+      "description": "Option ID from the selected feedback question."
+    },
+    {
+      "key": "inbox_action",
+      "value": "",
+      "type": "string",
+      "description": "One-time permission for one exact path, e.g. /messaging/inbox/read. Clear by default. Review the request before enabling it."
+    },
+    {
+      "key": "rta_subscription_id",
+      "value": "",
+      "type": "string",
+      "description": "Service ID returned by the RTA subscription"
+    },
+    {
+      "key": "achievement_cursor",
+      "value": "",
+      "type": "string",
+      "description": "Optional opaque continuationToken from the preceding achievements page"
     }
   ],
   "item": [
@@ -370,6 +436,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "const j = pm.response.json();",
+                  "j.verification_url = j.verification_uri || j.verification_url;",
                   "pm.test('device_code exists', ()=> pm.expect(j.device_code).to.be.a('string'));",
                   "pm.collectionVariables.set('device_code', j.device_code);",
                   "pm.collectionVariables.set('user_code', j.user_code || '');",
@@ -409,8 +476,10 @@
                 "exec": [
                   "const j = pm.response.json();",
                   "pm.test('has jwt', ()=> pm.expect(j.jwt).to.be.a('string'));",
+                  "if (pm.response.code === 200 && j.jwt) {",
                   "pm.collectionVariables.set('jwt', j.jwt);",
                   "pm.collectionVariables.set('x_xbl_token', j.xboxliveToken || '');",
+                  "pm.collectionVariables.set('xblToken', j.xblToken || '');",
                   "pm.collectionVariables.set('x_playfab_token', j.playfabToken || '');",
                   "pm.collectionVariables.set('x_redeem_token', j.redeemToken || '');",
                   "pm.collectionVariables.set('x_mc_token', j.mcToken || '');",
@@ -418,6 +487,8 @@
                   "pm.collectionVariables.set('sessionTicket', j.sessionTicket || '');",
                   "pm.collectionVariables.set('playFabId', j.playFabId || '');",
                   "pm.collectionVariables.set('sample_xuid', j.xuid || '');",
+                  "if (j.gamertag) pm.collectionVariables.set('sample_gamertag', j.gamertag);",
+                  "}",
                   "pm.test('has gamertag', ()=> pm.expect(j.gamertag).to.be.a('string'));"
                 ]
               }
@@ -445,7 +516,7 @@
                 "exec": [
                   "const j = pm.response.json();",
                   "pm.test('new jwt set', ()=> pm.expect(j.jwt).to.be.a('string'));",
-                  "pm.collectionVariables.set('jwt', j.jwt);"
+                  "if (pm.response.code === 200 && j.jwt) pm.collectionVariables.set('jwt', j.jwt);"
                 ]
               }
             }
@@ -580,7 +651,7 @@
           }
         },
         {
-          "name": "POST /profile/overview (profile + stats + optional inventories)",
+          "name": "POST /profile/overview (optional Minecraft and PlayFab details)",
           "request": {
             "method": "POST",
             "header": [
@@ -599,10 +670,10 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"sessionTicket\": \"{{sessionTicket}}\",\n  \"playFabId\": \"{{playFabId}}\",\n  \"includeReceipt\": false\n}"
+              "raw": "{\n  \"sessionTicket\": \"{{sessionTicket}}\",\n  \"includeReceipt\": false,\n  \"includeSubscriptions\": true,\n  \"includeReportStatus\": true,\n  \"includeProfileVersion\": true,\n  \"includeStatistics\": true,\n  \"includeTransactions\": true\n}"
             },
             "url": "{{baseUrl}}/profile/overview",
-            "description": "Combined view with aggregated Xbox stats and, if provided, PlayFab + Minecraft entitlements."
+            "description": "All detail flags default to false. Subscriptions come exclusively from Minecraft Entitlements. Use credentials from the same login. Omit playFabId when requesting profile version or transaction history. Inventory and transactions default to the master account. Set entityType to title_player_account for the title scope. profileVersionEntity identifies the title profile. With includeTransactions enabled, playfab.transactionHistory contains all visible transactions for the default collection. playfab.transactionCount counts unique IDs across all six-month windows. If the scan fails both values are null and errors.includeTransactions contains the HTTP status."
           },
           "event": [
             {
@@ -663,7 +734,6 @@
                 "exec": [
                   "const j = pm.response.json();",
                   "pm.test('items array exists', ()=> pm.expect(j.items).to.be.an('array'));",
-                  "// Visualizer: quick table",
                   "const template = `<table border='1' cellpadding='6' style='border-collapse:collapse;font-family:Inter,system-ui'>",
                   "<tr><th>TitleId</th><th>Name</th><th>Last Played</th></tr>",
                   "{{#each items}}<tr><td>{{this.titleId}}</td><td>{{this.name}}</td><td>{{this.titleHistory.lastTimePlayed}}</td></tr>{{/each}}",
@@ -883,10 +953,15 @@
                   "key": "titleId",
                   "value": "{{titleId}}",
                   "disabled": true
+                },
+                {
+                  "key": "continuationToken",
+                  "value": "{{achievement_cursor}}",
+                  "disabled": true
                 }
               ]
             },
-            "description": "Achievements for current user; optionally filter by titleId."
+            "description": "Read one page. When paging, preserve the same titleId selection and supply the returned continuationToken."
           }
         },
         {
@@ -959,10 +1034,28 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"sessionTicket\": \"{{sessionTicket}}\",\n  \"playFabId\": \"{{playFabId}}\",\n  \"collectionId\": \"default\",\n  \"count\": 50\n}"
+              "raw": "{\n  \"sessionTicket\": \"{{sessionTicket}}\",\n  \"entityType\": \"master_player_account\",\n  \"collectionId\": \"default\",\n  \"count\": 50\n}"
             },
             "url": "{{baseUrl}}/inventory/playfab",
-            "description": "PlayFab inventory via session ticket; optional master_player_account via playFabId."
+            "description": "By default reads the signed-in master account. Use entityType title_player_account for the title scope. Request 1–50 items and pass continuationToken back for the next page."
+          }
+        },
+        {
+          "name": "POST /inventory/playfab/transactions",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionTicket\": \"{{sessionTicket}}\",\n  \"entityType\": \"master_player_account\",\n  \"collectionId\": \"default\",\n  \"all\": true\n}"
+            },
+            "url": "{{baseUrl}}/inventory/playfab/transactions",
+            "description": "This request reads all available transactions in six-month windows. startSource identifies the first usable timestamp among AccountInfo.Created, AccountInfo.TitleInfo.Created and AccountInfo.TitleInfo.FirstLogin. totalCount counts unique TransactionId values. PlayFab may omit older events. Omit all and the paging fields for the same scan. Use all=false or supply count (1–50), since or continuationToken for one page. An optional until requires since and a range of at most six months. Never combine all=true with those fields. Preserve the entity, collection, page size and time window when following a cursor."
           }
         },
         {
@@ -977,6 +1070,20 @@
             ],
             "url": "{{baseUrl}}/inventory/minecraft?includeReceipt=false",
             "description": "Minecraft entitlements; toggle includeReceipt=true to include receipts."
+          }
+        },
+        {
+          "name": "GET /inventory/minecraft/subscriptions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/inventory/minecraft/subscriptions",
+            "description": "Use the Minecraft token issued with the current JWT. Each product has type, name, active and expired. A null list means unavailable. An empty array means no entries were returned. Each subscription lists its sources (platform, global or both). The service may omit older entries."
           }
         },
         {
@@ -1067,9 +1174,45 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"sessionTicket\": \"{{sessionTicket}}\",\n  \"playFabId\": \"{{playFabId}}\"\n}"
+              "raw": "{\n  \"sessionTicket\": \"{{sessionTicket}}\"\n}"
             },
             "url": "{{baseUrl}}/playfab/profile"
+          }
+        },
+        {
+          "name": "POST /playfab/profile/version",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionTicket\": \"{{sessionTicket}}\"\n}"
+            },
+            "url": "{{baseUrl}}/playfab/profile/version",
+            "description": "Returns the default entity and its profileVersion from PlayFab Profile/GetProfile. Send the sessionTicket bound to the current JWT and omit playFabId."
+          }
+        },
+        {
+          "name": "POST /playfab/statistics",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionTicket\": \"{{sessionTicket}}\"\n}"
+            },
+            "url": "{{baseUrl}}/playfab/statistics",
+            "description": "Returns the player statistics available to this session. loginCount is null unless PlayFab supplies a valid LoginCount statistic."
           }
         },
         {
@@ -1146,6 +1289,20 @@
       "name": "13) Minecraft",
       "item": [
         {
+          "name": "GET /minecraft/report/counter",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/minecraft/report/counter",
+            "description": "Use the Minecraft token issued with the current JWT. The response indicates whether the report warning threshold was reached. It provides no submission count or last-report date."
+          }
+        },
+        {
           "name": "POST /minecraft/token (MCToken from SessionTicket)",
           "request": {
             "method": "POST",
@@ -1160,7 +1317,7 @@
               "raw": "{\n  \"sessionTicket\": \"{{sessionTicket}}\"\n}"
             },
             "url": "{{baseUrl}}/minecraft/token",
-            "description": "Produces a new Minecraft multiplayer token from PlayFab SessionTicket."
+            "description": "Replaces the Minecraft token and JWT together. Keep the existing sessionTicket."
           },
           "event": [
             {
@@ -1169,7 +1326,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "const j = pm.response.json();",
-                  "if (j.mcToken) pm.collectionVariables.set('x_mc_token', j.mcToken);",
+                  "if (j.mcToken && j.jwt) { pm.collectionVariables.set('jwt', j.jwt); pm.collectionVariables.set('x_mc_token', j.mcToken); }",
                   "pm.test('mcToken present', ()=> pm.expect(j.mcToken).to.be.a('string'));"
                 ]
               }
@@ -1406,7 +1563,33 @@
                   "raw": "{\n  \"device_code\": \"{{device_code}}\"\n}"
                 },
                 "url": "{{baseUrl}}/auth/callback"
-              }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (pm.response.code === 200 && /^application\\/json\\b/i.test(pm.response.headers.get('Content-Type') || '')) {",
+                      "  const j = pm.response.json();",
+                      "  if (j.jwt) {",
+                      "    pm.collectionVariables.set('jwt', j.jwt);",
+                      "    pm.collectionVariables.set('x_xbl_token', j.xboxliveToken || '');",
+                      "    pm.collectionVariables.set('xblToken', j.xblToken || '');",
+                      "    pm.collectionVariables.set('x_playfab_token', j.playfabToken || '');",
+                      "    pm.collectionVariables.set('x_redeem_token', j.redeemToken || '');",
+                      "    pm.collectionVariables.set('x_mc_token', j.mcToken || '');",
+                      "    pm.collectionVariables.set('entity_token', j.entityToken || '');",
+                      "    pm.collectionVariables.set('sessionTicket', j.sessionTicket || '');",
+                      "    pm.collectionVariables.set('playFabId', j.playFabId || '');",
+                      "    pm.collectionVariables.set('sample_xuid', j.xuid || '');",
+                      "    if (j.gamertag) pm.collectionVariables.set('sample_gamertag', j.gamertag);",
+                      "  }",
+                      "}"
+                    ]
+                  }
+                }
+              ]
             },
             {
               "name": "3) GET /auth/whoami",
@@ -1724,7 +1907,7 @@
                 "callback"
               ]
             },
-            "description": "Generated coverage request for GET /auth/browser/callback. Review the endpoint-specific variables before execution."
+            "description": "Microsoft redirects the browser here with the original state and authorization result. Start at GET /auth/browser."
           },
           "event": [
             {
@@ -1733,7 +1916,23 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Returns a documented API response', function () { pm.expect(pm.response.code).to.not.equal(404); });",
-                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
+                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });",
+                  "if (pm.response.code === 200 && /^application\\/json\\b/i.test(pm.response.headers.get('Content-Type') || '')) {",
+                  "  const j = pm.response.json();",
+                  "  if (j.jwt) {",
+                  "    pm.collectionVariables.set('jwt', j.jwt);",
+                  "    pm.collectionVariables.set('x_xbl_token', j.xboxliveToken || '');",
+                  "    pm.collectionVariables.set('xblToken', j.xblToken || '');",
+                  "    pm.collectionVariables.set('x_playfab_token', j.playfabToken || '');",
+                  "    pm.collectionVariables.set('x_redeem_token', j.redeemToken || '');",
+                  "    pm.collectionVariables.set('x_mc_token', j.mcToken || '');",
+                  "    pm.collectionVariables.set('entity_token', j.entityToken || '');",
+                  "    pm.collectionVariables.set('sessionTicket', j.sessionTicket || '');",
+                  "    pm.collectionVariables.set('playFabId', j.playFabId || '');",
+                  "    pm.collectionVariables.set('sample_xuid', j.xuid || '');",
+                  "    if (j.gamertag) pm.collectionVariables.set('sample_gamertag', j.gamertag);",
+                  "  }",
+                  "}"
                 ]
               }
             }
@@ -1829,7 +2028,23 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Returns a documented API response', function () { pm.expect(pm.response.code).to.not.equal(404); });",
-                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
+                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });",
+                  "if (pm.response.code === 200 && /^application\\/json\\b/i.test(pm.response.headers.get('Content-Type') || '')) {",
+                  "  const j = pm.response.json();",
+                  "  if (j.jwt) {",
+                  "    pm.collectionVariables.set('jwt', j.jwt);",
+                  "    pm.collectionVariables.set('x_xbl_token', j.xboxliveToken || '');",
+                  "    pm.collectionVariables.set('xblToken', j.xblToken || '');",
+                  "    pm.collectionVariables.set('x_playfab_token', j.playfabToken || '');",
+                  "    pm.collectionVariables.set('x_redeem_token', j.redeemToken || '');",
+                  "    pm.collectionVariables.set('x_mc_token', j.mcToken || '');",
+                  "    pm.collectionVariables.set('entity_token', j.entityToken || '');",
+                  "    pm.collectionVariables.set('sessionTicket', j.sessionTicket || '');",
+                  "    pm.collectionVariables.set('playFabId', j.playFabId || '');",
+                  "    pm.collectionVariables.set('sample_xuid', j.xuid || '');",
+                  "    if (j.gamertag) pm.collectionVariables.set('sample_gamertag', j.gamertag);",
+                  "  }",
+                  "}"
                 ]
               }
             }
@@ -1878,7 +2093,23 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Returns a documented API response', function () { pm.expect(pm.response.code).to.not.equal(404); });",
-                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
+                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });",
+                  "if (pm.response.code === 200 && /^application\\/json\\b/i.test(pm.response.headers.get('Content-Type') || '')) {",
+                  "  const j = pm.response.json();",
+                  "  if (j.jwt) {",
+                  "    pm.collectionVariables.set('jwt', j.jwt);",
+                  "    pm.collectionVariables.set('x_xbl_token', j.xboxliveToken || '');",
+                  "    pm.collectionVariables.set('xblToken', j.xblToken || '');",
+                  "    pm.collectionVariables.set('x_playfab_token', j.playfabToken || '');",
+                  "    pm.collectionVariables.set('x_redeem_token', j.redeemToken || '');",
+                  "    pm.collectionVariables.set('x_mc_token', j.mcToken || '');",
+                  "    pm.collectionVariables.set('entity_token', j.entityToken || '');",
+                  "    pm.collectionVariables.set('sessionTicket', j.sessionTicket || '');",
+                  "    pm.collectionVariables.set('playFabId', j.playFabId || '');",
+                  "    pm.collectionVariables.set('sample_xuid', j.xuid || '');",
+                  "    if (j.gamertag) pm.collectionVariables.set('sample_gamertag', j.gamertag);",
+                  "  }",
+                  "}"
                 ]
               }
             }
@@ -1900,7 +2131,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"msRefreshToken\": \"{{ms_refresh_token}}\"\n}",
+              "raw": "{\n  \"msRefreshToken\": \"{{ms_refresh_token}}\",\n  \"microsoftAuthFlow\": \"device\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1917,7 +2148,7 @@
                 "refresh"
               ]
             },
-            "description": "Generated coverage request for POST /auth/refresh. Review the endpoint-specific variables before execution."
+            "description": "Example for device sign-in. Use browser for an Entra browser session. Keep the matching credentials from the returned bundle together."
           },
           "event": [
             {
@@ -1926,7 +2157,23 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Returns a documented API response', function () { pm.expect(pm.response.code).to.not.equal(404); });",
-                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
+                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });",
+                  "if (pm.response.code === 200 && /^application\\/json\\b/i.test(pm.response.headers.get('Content-Type') || '')) {",
+                  "  const j = pm.response.json();",
+                  "  if (j.jwt) {",
+                  "    pm.collectionVariables.set('jwt', j.jwt);",
+                  "    pm.collectionVariables.set('x_xbl_token', j.xboxliveToken || '');",
+                  "    pm.collectionVariables.set('xblToken', j.xblToken || '');",
+                  "    pm.collectionVariables.set('x_playfab_token', j.playfabToken || '');",
+                  "    pm.collectionVariables.set('x_redeem_token', j.redeemToken || '');",
+                  "    pm.collectionVariables.set('x_mc_token', j.mcToken || '');",
+                  "    pm.collectionVariables.set('entity_token', j.entityToken || '');",
+                  "    pm.collectionVariables.set('sessionTicket', j.sessionTicket || '');",
+                  "    pm.collectionVariables.set('playFabId', j.playFabId || '');",
+                  "    pm.collectionVariables.set('sample_xuid', j.xuid || '');",
+                  "    if (j.gamertag) pm.collectionVariables.set('sample_gamertag', j.gamertag);",
+                  "  }",
+                  "}"
                 ]
               }
             }
@@ -2038,7 +2285,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{}",
+              "raw": "{\n  \"playfabToken\": \"{{x_playfab_token}}\",\n  \"entityType\": \"title_player_account\",\n  \"count\": 50\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2056,160 +2303,7 @@
                 "test"
               ]
             },
-            "description": "Generated coverage request for POST /inventory/playfab/test. Review the endpoint-specific variables before execution."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Returns a documented API response', function () { pm.expect(pm.response.code).to.not.equal(404); });",
-                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "POST /messaging/inbox/event",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json",
-                "type": "text"
-              },
-              {
-                "key": "x-mc-token",
-                "value": "{{x_mc_token}}",
-                "type": "text"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/messaging/inbox/event",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "messaging",
-                "inbox",
-                "event"
-              ]
-            },
-            "description": "Generated coverage request for POST /messaging/inbox/event. Review the endpoint-specific variables before execution."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Returns a documented API response', function () { pm.expect(pm.response.code).to.not.equal(404); });",
-                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "POST /messaging/inbox/start",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json",
-                "type": "text"
-              },
-              {
-                "key": "x-mc-token",
-                "value": "{{x_mc_token}}",
-                "type": "text"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/messaging/inbox/start",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "messaging",
-                "inbox",
-                "start"
-              ]
-            },
-            "description": "Generated coverage request for POST /messaging/inbox/start. Review the endpoint-specific variables before execution."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Returns a documented API response', function () { pm.expect(pm.response.code).to.not.equal(404); });",
-                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "POST /messaging/session/start",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json",
-                "type": "text"
-              },
-              {
-                "key": "x-mc-token",
-                "value": "{{x_mc_token}}",
-                "type": "text"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/messaging/session/start",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "messaging",
-                "session",
-                "start"
-              ]
-            },
-            "description": "Generated coverage request for POST /messaging/session/start. Review the endpoint-specific variables before execution."
+            "description": "Separate test title e9d1. For the Minecraft inventory use POST /inventory/playfab."
           },
           "event": [
             {
@@ -2233,16 +2327,11 @@
                 "key": "Content-Type",
                 "value": "application/json",
                 "type": "text"
-              },
-              {
-                "key": "x-mc-token",
-                "value": "{{x_mc_token}}",
-                "type": "text"
               }
             ],
             "body": {
               "mode": "raw",
-              "raw": "{}",
+              "raw": "{\n  \"playfabToken\": \"{{x_playfab_token}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2260,7 +2349,7 @@
                 "refresh"
               ]
             },
-            "description": "Generated coverage request for POST /minecraft/token/refresh. Review the endpoint-specific variables before execution."
+            "description": "Use the PlayFab XSTS token from the same login to refresh the JWT, PlayFab session ticket and Minecraft token together. The collection replaces credentials only after a complete response."
           },
           "event": [
             {
@@ -2269,7 +2358,16 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Returns a documented API response', function () { pm.expect(pm.response.code).to.not.equal(404); });",
-                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
+                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });",
+                  "if (pm.response.code === 200) {",
+                  "  const j = pm.response.json();",
+                  "  if (['jwt', 'sessionTicket', 'mcToken', 'playFabId'].every(key => typeof j[key] === 'string' && j[key].length > 0)) {",
+                  "    pm.collectionVariables.set('jwt', j.jwt);",
+                  "    pm.collectionVariables.set('sessionTicket', j.sessionTicket);",
+                  "    pm.collectionVariables.set('x_mc_token', j.mcToken);",
+                  "    pm.collectionVariables.set('playFabId', j.playFabId);",
+                  "  }",
+                  "}"
                 ]
               }
             }
@@ -3191,13 +3289,19 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/people/search",
+              "raw": "{{baseUrl}}/people/search?q={{sample_gamertag}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "people",
                 "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "{{sample_gamertag}}"
+                }
               ]
             },
             "description": "Generated coverage request for GET /people/search. Review the endpoint-specific variables before execution."
@@ -3870,7 +3974,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Returns a documented API response', function () { pm.expect(pm.response.code).to.not.equal(404); });",
-                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
+                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });",
+                  "if (pm.response.code === 201) pm.collectionVariables.set('rta_subscription_id', String(pm.response.json().subscription.subscriptionId));"
                 ]
               }
             }
@@ -3894,7 +3999,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"subscriptionId\": 0\n}",
+              "raw": "{\n  \"subscriptionId\": \"{{rta_subscription_id}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3912,7 +4017,7 @@
                 "unsubscribe"
               ]
             },
-            "description": "Generated coverage request for POST /rta/:param/unsubscribe. Review the endpoint-specific variables before execution."
+            "description": "Use the subscription ID from the same open RTA connection."
           },
           "event": [
             {
@@ -3971,7 +4076,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Returns a documented API response', function () { pm.expect(pm.response.code).to.not.equal(404); });",
-                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
+                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });",
+                  "if (pm.response.code === 201) pm.collectionVariables.set('rta_connection_id', pm.response.json().connection.id);"
                 ]
               }
             }
@@ -3995,7 +4101,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{}",
+              "raw": "{\n  \"itemId\": \"{{wishlist_item_id}}\",\n  \"operation\": \"Add\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4012,7 +4118,7 @@
                 "item"
               ]
             },
-            "description": "Generated coverage request for POST /wishlist/item. Review the endpoint-specific variables before execution."
+            "description": "Modifies the wishlist. Select the item UUID and either Add or Remove before sending."
           },
           "event": [
             {
@@ -4313,7 +4419,7 @@
                 "session"
               ]
             },
-            "description": "Generated coverage request for POST /xsapi/session. Review the endpoint-specific variables before execution."
+            "description": "Requires a Microsoft access token from the same login. Supply the secret locally without sharing the collection value."
           },
           "event": [
             {
@@ -4363,7 +4469,7 @@
                 "signature"
               ]
             },
-            "description": "Generated coverage request for POST /xsapi/signature. Review the endpoint-specific variables before execution."
+            "description": "Supply the proof key object locally for this session. Keep private keys out of collection exports."
           },
           "event": [
             {
@@ -4396,7 +4502,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"proofKeyJwk\": {},\n  \"relyingParty\": \"http://xboxlive.com\"\n}",
+              "raw": "{\n  \"proofKeyJwk\": {},\n  \"relyingParty\": \"http://xboxlive.com\",\n  \"deviceToken\": {}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4413,7 +4519,7 @@
                 "xsts"
               ]
             },
-            "description": "Generated coverage request for POST /xsapi/xsts. Review the endpoint-specific variables before execution."
+            "description": "Supply the proof key object locally for this session. Keep private keys out of collection exports. Replace the device token placeholder with the matching token object."
           },
           "event": [
             {
@@ -4589,13 +4695,26 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "x-mc-session-id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "Session-Id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
               }
             ],
             "url": "{{baseUrl}}/gifting/inbox",
             "body": {
               "mode": "raw",
               "raw": "{}"
-            }
+            },
+            "description": "Refresh gift messages across the returned categories. Optional body fields are sessionId and continuationToken. The response includes sessionId, gifts and original data. Use the Session-Id response header to resume."
           }
         },
         {
@@ -4629,8 +4748,1231 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"giftId\": \"{{gift_id}}\"\n}"
+            },
+            "description": "Accept a pending gift. Set inbox_action to /gifting/accept for one request."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get('inbox_action') !== '/gifting/accept') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('inbox_action', '');",
+                  "}"
+                ]
+              }
             }
+          ]
+        },
+        {
+          "name": "POST /gifting/decline",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/gifting/decline",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"giftId\": \"{{gift_id}}\",\n  \"confirm\": false\n}"
+            },
+            "description": "Decline a pending gift. Check the gift status before retrying. Set inbox_action to /gifting/decline for one request. Set confirm to true after reviewing the request."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get('inbox_action') !== '/gifting/decline') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('inbox_action', '');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "20) Minecraft Inbox",
+      "description": "Use the bearer JWT from the same login. Minecraft messages use x-mc-token and Realms invitations use x-xbl-user-token. Browse first, then copy the required IDs into collection variables. For raw messaging calls, enable one session header to resume a session. x-mc-session-id takes precedence over Session-Id. To run one write, set inbox_action to its exact path and send the request individually. The pre-request script clears this permission before sending.",
+      "item": [
+        {
+          "name": "POST /messaging/inbox",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              },
+              {
+                "key": "x-xbl-user-token",
+                "value": "{{xblToken}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "x-mc-session-id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "Session-Id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"allPages\": true,\n  \"includeInvites\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/inbox",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "inbox"
+              ]
+            },
+            "description": "Browse the inbox and its categories. To include Realms invitations enable x-xbl-user-token and set includeInvites to true. Optional filters and paging fields are category, sessionId, previousSessionId, continuationToken and sessionContext. Set allPages to false for just the first page."
           }
+        },
+        {
+          "name": "POST /messaging/inbox/start",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-session-id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "Session-Id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/inbox/start",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "inbox",
+                "start"
+              ]
+            },
+            "description": "Start a Minecraft messaging session. Optional fields are sessionId, previousSessionId, continuationToken and sessionContext."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Returns a documented API response', function () { pm.expect(pm.response.code).to.not.equal(404); });",
+                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /messaging/session/start",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-session-id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "Session-Id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/session/start",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "session",
+                "start"
+              ]
+            },
+            "description": "Alias of POST /messaging/inbox/start. Optional fields are sessionId, previousSessionId, continuationToken and sessionContext."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Returns a documented API response', function () { pm.expect(pm.response.code).to.not.equal(404); });",
+                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /messaging/inbox/refresh",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-session-id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "Session-Id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "x-mc-session-id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "Session-Id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/inbox/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "inbox",
+                "refresh"
+              ]
+            },
+            "description": "Refresh the session. Optional fields are sessionId, continuationToken and sessionContext."
+          }
+        },
+        {
+          "name": "POST /messaging/inbox/retrieve",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-session-id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "Session-Id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "x-mc-session-id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "Session-Id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"category\": \"{{inbox_category}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/inbox/retrieve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "inbox",
+                "retrieve"
+              ]
+            },
+            "description": "Load the selected category. Pass its continuationToken and sessionId for subsequent pages."
+          }
+        },
+        {
+          "name": "POST /messaging/inbox/player-safety",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-session-id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "Session-Id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "x-mc-session-id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "Session-Id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/inbox/player-safety",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "inbox",
+                "player-safety"
+              ]
+            },
+            "description": "Request player safety messages. An optional sessionId can be provided."
+          }
+        },
+        {
+          "name": "POST /messaging/inbox/message",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-session-id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "Session-Id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instanceId\": \"{{inbox_instance_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/inbox/message",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "inbox",
+                "message"
+              ]
+            },
+            "description": "Look up a message by instanceId without marking it as read. You can also use id or narrow the search with category."
+          }
+        },
+        {
+          "name": "POST /messaging/inbox/read",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-session-id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "Session-Id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instanceId\": \"{{inbox_instance_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/inbox/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "inbox",
+                "read"
+              ]
+            },
+            "description": "Mark a message as read by instanceId. An optional category narrows the lookup. Set inbox_action to /messaging/inbox/read for one request."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get('inbox_action') !== '/messaging/inbox/read') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('inbox_action', '');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /messaging/inbox/delete",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-session-id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "Session-Id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instanceId\": \"{{inbox_instance_id}}\",\n  \"confirm\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/inbox/delete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "inbox",
+                "delete"
+              ]
+            },
+            "description": "Permanently delete a message by instanceId. An optional category narrows the lookup. Set inbox_action to /messaging/inbox/delete for one request. Set confirm to true after reviewing the request."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get('inbox_action') !== '/messaging/inbox/delete') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('inbox_action', '');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /messaging/inbox/click",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-session-id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "Session-Id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instanceId\": \"{{inbox_instance_id}}\",\n  \"buttonId\": \"{{inbox_button_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/inbox/click",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "inbox",
+                "click"
+              ]
+            },
+            "description": "Report the chosen button ID on this message. Optional field category. Set inbox_action to /messaging/inbox/click for one request."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get('inbox_action') !== '/messaging/inbox/click') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('inbox_action', '');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /messaging/inbox/submit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-session-id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "Session-Id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instanceId\": \"{{inbox_instance_id}}\",\n  \"sentimentSubmittedOption\": \"{{inbox_sentiment_option}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/inbox/submit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "inbox",
+                "submit"
+              ]
+            },
+            "description": "Submit the selected feedback option ID for this message. Optional field category. Set inbox_action to /messaging/inbox/submit for one request."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get('inbox_action') !== '/messaging/inbox/submit') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('inbox_action', '');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /messaging/inbox/settings",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-session-id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "Session-Id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"inboxSettings\": {\n    \"showMessageBadges\": true,\n    \"showInvitationBadges\": true\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/inbox/settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "inbox",
+                "settings"
+              ]
+            },
+            "description": "Update the message and invitation notification badges. Review both values first. Set inbox_action to /messaging/inbox/settings for one request."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get('inbox_action') !== '/messaging/inbox/settings') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('inbox_action', '');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /messaging/inbox/read-all",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-session-id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "Session-Id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"confirm\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/inbox/read-all",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "inbox",
+                "read-all"
+              ]
+            },
+            "description": "Mark all messages as read. Set inbox_action to /messaging/inbox/read-all for one request. Set confirm to true after reviewing the request."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get('inbox_action') !== '/messaging/inbox/read-all') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('inbox_action', '');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /messaging/inbox/delete-all-read",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-session-id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "Session-Id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"confirm\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/inbox/delete-all-read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "inbox",
+                "delete-all-read"
+              ]
+            },
+            "description": "Permanently delete all read messages across categories. Set inbox_action to /messaging/inbox/delete-all-read for one request. Set confirm to true after reviewing the request."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get('inbox_action') !== '/messaging/inbox/delete-all-read') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('inbox_action', '');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /messaging/inbox/event",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-session-id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "Session-Id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventType\": \"Impression\",\n  \"instanceId\": \"{{inbox_instance_id}}\",\n  \"reportId\": \"{{inbox_report_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/inbox/event",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "inbox",
+                "event"
+              ]
+            },
+            "description": "Send one event or an events array. Impression, ControlImpression, Dismiss and Delete require instanceId and reportId from the same message. Click also needs buttonId and Submit needs sentimentSubmittedOption. SettingsUpdate uses inboxSettings with showMessageBadges and showInvitationBadges. ReadAll and DeleteAllRead require confirm set to true per event. Use the dedicated endpoints for routine changes. Set inbox_action to /messaging/inbox/event for one request."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get('inbox_action') !== '/messaging/inbox/event') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('inbox_action', '');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Returns a documented API response', function () { pm.expect(pm.response.code).to.not.equal(404); });",
+                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /messaging/inbox/invites",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-xbl-user-token",
+                "value": "{{xblToken}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pendingOnly\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/inbox/invites",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "inbox",
+                "invites"
+              ]
+            },
+            "description": "List Realms invitations. Set pendingOnly to true to show pending invitations only."
+          }
+        },
+        {
+          "name": "POST /messaging/inbox/invites/accept",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-xbl-user-token",
+                "value": "{{xblToken}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"invitationId\": \"{{inbox_invitation_id}}\",\n  \"confirm\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/inbox/invites/accept",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "inbox",
+                "invites",
+                "accept"
+              ]
+            },
+            "description": "Accept one Realms invitation by invitationId. Set inbox_action to /messaging/inbox/invites/accept for one request. Set confirm to true after reviewing the request."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get('inbox_action') !== '/messaging/inbox/invites/accept') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('inbox_action', '');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /messaging/inbox/invites/reject",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-xbl-user-token",
+                "value": "{{xblToken}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"invitationId\": \"{{inbox_invitation_id}}\",\n  \"confirm\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/inbox/invites/reject",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "inbox",
+                "invites",
+                "reject"
+              ]
+            },
+            "description": "Reject one Realms invitation by invitationId. Set inbox_action to /messaging/inbox/invites/reject for one request. Set confirm to true after reviewing the request."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get('inbox_action') !== '/messaging/inbox/invites/reject') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('inbox_action', '');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /messaging/inbox/invites/delete",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-xbl-user-token",
+                "value": "{{xblToken}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"invitationId\": \"{{inbox_invitation_id}}\",\n  \"confirm\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/inbox/invites/delete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "inbox",
+                "invites",
+                "delete"
+              ]
+            },
+            "description": "Delete an accepted, rejected or expired Realms invitation. Set inbox_action to /messaging/inbox/invites/delete for one request. Set confirm to true after reviewing the request."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get('inbox_action') !== '/messaging/inbox/invites/delete') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('inbox_action', '');",
+                  "}"
+                ]
+              }
+            }
+          ]
         }
       ]
     }

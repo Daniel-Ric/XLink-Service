@@ -95,6 +95,7 @@ components:
                   active: {type: boolean}
                   correlationId: {type: string, format: uuid}
                   passSubscription: {type: boolean}
+                  renewal: {type: boolean}
                   platformPurchaseId: {type: string}
                   productSku: {type: string}
                   purchasePath: {type: integer}
@@ -111,5 +112,5 @@ components:
     parameters:
       - $ref: '#/components/parameters/MarketplaceMCToken'
     responses:
-      200: {description: Flag state, layout state, and their combined visibility.}
+      200: {description: "Flag state, layout state, and their combined visibility."}
       403: {description: Unsupported Marketplace context or token binding.}

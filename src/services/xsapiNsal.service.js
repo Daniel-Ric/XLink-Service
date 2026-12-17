@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import {env} from "../config/env.js";
-import {badRequest, internal} from "../utils/httpError.js";
+import {badGateway, badRequest} from "../utils/httpError.js";
+import {throwXsapiError} from "../utils/xsapiError.js";
 import {createHttp} from "../utils/http.js";
 import {cached} from "../utils/cache.js";
 import {signXboxRequest} from "./xsapiCrypto.service.js";
@@ -24,14 +25,14 @@ function effectivePort(url) {
 }
 
 function wildcardMatches(pattern, hostname) {
-    if (!pattern?.startsWith("*")) return false;
+    if (typeof pattern !== "string" || !pattern.startsWith("*")) return false;
     const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
     return new RegExp(`^${escaped}$`, "i").test(hostname);
 }
 
 function endpointMatches(endpoint, url) {
-    if (!endpoint?.RelyingParty) return false;
-    if (endpoint.Protocol && endpoint.Protocol !== url.protocol.replace(":", "")) return false;
+    if (typeof endpoint?.RelyingParty !== "string" || !endpoint.RelyingParty) return false;
+    if (endpoint.Protocol && String(endpoint.Protocol).toLowerCase() !== url.protocol.replace(":", "")) return false;
 
     const hostname = url.hostname;
     let hostMatches = false;
@@ -56,7 +57,7 @@ function endpointMatches(endpoint, url) {
 }
 
 export function matchTitleData(titleData, targetUrl) {
-    if (!titleData?.EndPoints?.length) return null;
+    if (!Array.isArray(titleData?.EndPoints) || !titleData.EndPoints.length) return null;
     const url = targetUrl instanceof URL ? targetUrl : new URL(targetUrl);
     let match = null;
 
@@ -79,9 +80,11 @@ export async function getDefaultTitleData() {
         defaultTitleDataPromise = http.get(`${NSAL_BASE}/titles/default/endpoints?type=1`, {
             headers: {"x-xbl-contract-version": "1"}
         }).then(({data}) => {
-            if (!data?.EndPoints) throw internal("Invalid NSAL default title data");
+            if (!Array.isArray(data?.EndPoints)) throw badGateway("Invalid NSAL default title data");
             defaultTitleData = data;
             return data;
+        }).catch(err => {
+            throwXsapiError(err, "Failed to get NSAL default title data");
         }).finally(() => {
             defaultTitleDataPromise = null;
         });
@@ -109,9 +112,13 @@ export async function getTitleData(titleId, {xboxliveToken, proofKeyJwk} = {}) {
             proofKeyJwk,
             policy: AUTH_POLICY
         });
-        const {data} = await http.get(url, {headers});
-        if (!data?.EndPoints) throw internal("Invalid NSAL title data");
-        return data;
+        try {
+            const {data} = await http.get(url, {headers});
+            if (!Array.isArray(data?.EndPoints)) throw badGateway("Invalid NSAL title data");
+            return data;
+        } catch (error) {
+            throwXsapiError(error, "Failed to get NSAL title data");
+        }
     }, 5 * 60 * 1000);
 }
 
@@ -129,7 +136,8 @@ export async function resolveNsal(targetUrl, {
         if (match) return {...match, source: "provided"};
     }
 
-    const errors = [];
+    let upstreamError;
+    let resolved = false;
     for (const titleId of titleIds || []) {
         let data;
         try {
@@ -137,15 +145,16 @@ export async function resolveNsal(targetUrl, {
                 ? await getDefaultTitleData()
                 : await getTitleData(titleId, {xboxliveToken, proofKeyJwk});
         } catch (err) {
-            errors.push({titleId, message: err.message});
+            if (err.status !== 400) upstreamError = err;
             continue;
         }
+        resolved = true;
         const match = matchTitleData(data, url);
         if (match) return {...match, source: titleId};
     }
 
-    const details = errors.length ? {url: url.toString(), errors} : {url: url.toString()};
-    throw badRequest("No NSAL endpoint matched request URL", details);
+    if (!resolved && upstreamError) throw upstreamError;
+    throw badRequest("No NSAL endpoint matched request URL");
 }
 
 export function authSignaturePolicy() {

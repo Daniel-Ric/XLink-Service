@@ -1,139 +1,161 @@
 import crypto from "node:crypto";
 import {env} from "../config/env.js";
-import {badRequest, forbidden, internal, unauthorized} from "../utils/httpError.js";
+import {badGateway, badRequest, conflict, forbidden, HttpError, notFound, tooManyRequests, unauthorized} from "../utils/httpError.js";
 import {createHttp} from "../utils/http.js";
 import {cached} from "../utils/cache.js";
 import {xsapiRequest} from "./xsapiHttp.service.js";
 
 const http = createHttp(env.HTTP_TIMEOUT_MS);
+http.defaults.maxRedirects = 0;
+http.defaults.headers.common.Accept = "application/json";
+
+function xboxError(err, message) {
+    if (err instanceof HttpError) return err;
+    const status = err.response?.status;
+    if (status === 401) return unauthorized(message);
+    if (status === 403) return forbidden(message);
+    if (status === 404) return notFound(message);
+    if (status === 409) return conflict(message);
+    if (status === 429) return tooManyRequests(message);
+    if (status >= 400 && status < 500) return badRequest(message);
+    return badGateway(message);
+}
+
+export function isXuid(value) {
+    return typeof value === "string" && /^[1-9]\d{0,19}$/.test(value) && BigInt(value) <= 18446744073709551615n;
+}
+
+export function isTitleId(value) {
+    return /^[1-9]\d{0,9}$/.test(value) && Number(value) <= 4294967295;
+}
+
+function isRecord(value) {
+    return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function records(value, name) {
+    if (!Array.isArray(value) || !value.every(isRecord)) throw badGateway(`Invalid Xbox ${name} response`);
+    return value;
+}
+
+function validateXboxUser(value, requested) {
+    const id = Number.isSafeInteger(value) ? String(value) : value;
+    if (!isXuid(id) || (requested && !requested.includes(id))) throw badGateway("Invalid Xbox account ID");
+    return id;
+}
 
 function tokenFingerprint(token) {
     return crypto.createHash("sha256").update(String(token || "")).digest("hex").slice(0, 16);
 }
 
 export async function getXBLToken(msAccessToken) {
+    if (typeof msAccessToken !== "string" || !msAccessToken.trim()) throw badRequest("Missing Microsoft access token");
     try {
         const {data} = await http.post("https://user.auth.xboxlive.com/user/authenticate", {
             Properties: {
                 AuthMethod: "RPS", SiteName: "user.auth.xboxlive.com", RpsTicket: msAccessToken
             }, RelyingParty: "http://auth.xboxlive.com", TokenType: "JWT"
         });
+        if (typeof data?.Token !== "string" || !data.Token.trim()) throw badGateway("Invalid XBL token response");
         return data.Token;
     } catch (err) {
-        const status = err.response?.status;
-        const detail = err.response?.data || err.message;
-        if (status === 401) throw unauthorized("Failed to get XBL token", detail);
-        if (status === 403) throw forbidden("Failed to get XBL token", detail);
-        if (status && status >= 400 && status < 500) throw badRequest("Failed to get XBL token", detail);
-        throw internal("Failed to get XBL token", detail);
+        throw xboxError(err, "Failed to get XBL token");
     }
 }
 
 export async function getXSTSToken(xblToken, relyingParty) {
-    if (!xblToken) throw badRequest("Missing xblToken");
-    if (!relyingParty) throw badRequest("Missing relyingParty");
+    if (typeof xblToken !== "string" || !xblToken.trim()) throw badRequest("Missing xblToken");
+    if (typeof relyingParty !== "string" || !relyingParty.trim()) throw badRequest("Missing relyingParty");
     try {
         const {data} = await http.post("https://xsts.auth.xboxlive.com/xsts/authorize", {
             Properties: {SandboxId: "RETAIL", UserTokens: [xblToken]}, RelyingParty: relyingParty, TokenType: "JWT"
         });
+        if (typeof data?.Token !== "string" || !data.Token.trim()) throw badGateway("Invalid XSTS token response");
         return data;
     } catch (err) {
-        const payload = err.response?.data;
-        const details = payload ? {
-            status: err.response.status,
-            xerr: payload.XErr,
-            message: payload.Message,
-            redirect: payload.Redirect,
-            raw: payload
-        } : err.message;
-        const status = err.response?.status;
-        if (status === 401) throw unauthorized("Failed to get XSTS token", details);
-        if (status === 403) throw forbidden("Failed to get XSTS token", details);
-        if (status && status >= 400 && status < 500) throw badRequest("Failed to get XSTS token", details);
-        throw internal("Failed to get XSTS token", details);
+        throw xboxError(err, "Failed to get XSTS token");
+    }
+}
+
+async function readProfile(user, xboxliveToken, settings, expectedXuid) {
+    const url = `https://profile.xboxlive.com/users/${user}/profile/settings?settings=${encodeURIComponent(settings)}`;
+    const call = ver => http.get(url, {
+        headers: {"x-xbl-contract-version": ver, Authorization: xboxliveToken}
+    });
+    try {
+        const {data, status} = await call(3).catch(err => {
+            if (![400, 406].includes(err.response?.status)) throw err;
+            return call(2);
+        });
+        if (status === 204) return {profileUsers: []};
+        const users = records(data?.profileUsers, "profile");
+        if (users.length > 1) throw badGateway("Unexpected number of Xbox profiles");
+        if (users.length) {
+            validateXboxUser(users[0].id, expectedXuid ? [expectedXuid] : undefined);
+            if (users[0].settings != null) records(users[0].settings, "profile settings");
+        }
+        return data;
+    } catch (err) {
+        throw xboxError(err, "Failed to get profile settings");
     }
 }
 
 export async function getProfileSettings(xuid, xboxliveToken, settings) {
-    const url = `https://profile.xboxlive.com/users/xuid(${xuid})/profile/settings?settings=${encodeURIComponent(settings)}`;
-
-    async function call(ver) {
-        return http.get(url, {
-            headers: {"x-xbl-contract-version": ver, Authorization: xboxliveToken}
-        });
-    }
-
-    return cached(["profile", tokenFingerprint(xboxliveToken), xuid, settings], async () => {
-        try {
-            const {data} = await call(3);
-            return data;
-        } catch (errV3) {
-            const s = errV3.response?.status;
-            if (s === 401) {
-                throw unauthorized("Failed to get profile settings", {
-                    status: s, body: errV3.response?.data || errV3.message
-                });
-            }
-            if (s === 403) {
-                throw forbidden("Failed to get profile settings", {
-                    status: s, body: errV3.response?.data || errV3.message
-                });
-            }
-            try {
-                const {data} = await call(2);
-                return data;
-            } catch (errV2) {
-                const status = errV2.response?.status;
-                const details = {status, body: errV2.response?.data || errV2.message};
-                if (status === 401) throw unauthorized("Failed to get profile settings", details);
-                if (status === 403) throw forbidden("Failed to get profile settings", details);
-                if (status && status >= 400 && status < 500) throw badRequest("Failed to get profile settings", details);
-                throw internal("Failed to get profile settings", details);
-            }
-        }
-    }, 30000);
+    if (!isXuid(xuid)) throw badRequest("Invalid XUID");
+    if (typeof settings !== "string" || !settings.trim()) throw badRequest("Invalid profile settings");
+    return cached(["profile", tokenFingerprint(xboxliveToken), xuid, settings],
+        () => readProfile(`xuid(${xuid})`, xboxliveToken, settings, xuid), 30000);
 }
 
-export async function getAchievements(xuid, xboxliveToken, {titleId} = {}) {
+export async function getAchievements(xuid, xboxliveToken, {titleId, continuationToken} = {}) {
+    if (!isXuid(xuid)) throw badRequest("Invalid XUID");
+    const params = new URLSearchParams();
+    if (titleId) params.set("titleId", titleId);
+    if (continuationToken) params.set("continuationToken", continuationToken);
+    const url = `https://achievements.xboxlive.com/users/xuid(${xuid})/achievements`;
     try {
-        const url = titleId ? `https://achievements.xboxlive.com/users/xuid(${xuid})/achievements?titleId=${encodeURIComponent(titleId)}` : `https://achievements.xboxlive.com/users/xuid(${xuid})/achievements`;
-        const {data} = await http.get(url, {
+        const {data} = await http.get(params.size ? `${url}?${params}` : url, {
             headers: {"x-xbl-contract-version": 2, Authorization: xboxliveToken}
         });
+        records(data?.achievements ?? data?.titles, "achievements");
+        const next = data.pagingInfo?.continuationToken;
+        if ((data.pagingInfo != null && !isRecord(data.pagingInfo)) || (next != null && typeof next !== "string")) {
+            throw badGateway("Invalid Xbox achievements paging information");
+        }
         return data;
     } catch (err) {
-        throw internal("Failed to get achievements", err.response?.data || err.message);
+        throw xboxError(err, "Failed to get achievements");
     }
 }
 
-export async function getPresence(xuid, xboxliveToken) {
-    return cached(["presence", tokenFingerprint(xboxliveToken), xuid], async () => {
+export async function getPresence(xuid, xboxliveToken, locale = env.ACCEPT_LANGUAGE) {
+    if (!isXuid(xuid)) throw badRequest("Invalid XUID");
+    return cached(["presence", tokenFingerprint(xboxliveToken), xuid, locale], async () => {
         try {
             const {data} = await http.get(`https://userpresence.xboxlive.com/users/xuid(${xuid})`, {
-                headers: {
-                    "x-xbl-contract-version": 3,
-                    Authorization: xboxliveToken
-                }
+                headers: {"x-xbl-contract-version": 3, Authorization: xboxliveToken, "Accept-Language": locale},
+                allowEmptyResponse: true
             });
+            if (data == null || data === "") return null;
+            validateXboxUser(data.xuid, [xuid]);
             return data;
         } catch (err) {
-            throw internal("Failed to get presence", err.response?.data || err.message);
+            throw xboxError(err, "Failed to get presence");
         }
     }, 15000);
 }
 
 export async function getPresenceBatch(xuids = [], xboxliveToken, {level = "all", onlineOnly = false, locale} = {}) {
-    const users = (xuids || [])
-        .filter(Boolean)
-        .map(x => String(x))
-        .slice(0, 1100);
-    if (!users.length) return {people: []};
+    const users = xuids;
+    if (!Array.isArray(users) || users.length > 1100 || !users.every(isXuid)) throw badRequest("Invalid XUID list");
+    if (!users.length) return [];
 
     const url = "https://userpresence.xboxlive.com/users/batch";
     const body = {users, level, onlineOnly};
 
     try {
         const {data} = await http.post(url, body, {
+            allowEmptyResponse: true,
             headers: {
                 Authorization: xboxliveToken,
                 "x-xbl-contract-version": 3,
@@ -142,9 +164,12 @@ export async function getPresenceBatch(xuids = [], xboxliveToken, {level = "all"
                 "Content-Type": "application/json; charset=utf-8"
             }
         });
+        if (data == null || data === "") return [];
+        const list = Array.isArray(data) ? data : data.people ?? data.People ?? (data.xuid != null ? [data] : null);
+        for (const item of records(list, "presence")) validateXboxUser(item.xuid, users);
         return data;
     } catch (err) {
-        throw internal("Failed to get batch presence", err.response?.data || err.message);
+        throw xboxError(err, "Failed to get batch presence");
     }
 }
 
@@ -153,7 +178,7 @@ export async function getTitleHub(xuid, xboxliveToken, {
     maxItems = 100,
     locale
 } = {}) {
-    if (!xuid) throw badRequest("xuid is required");
+    if (!isXuid(xuid)) throw badRequest("Invalid XUID");
     if (!xboxliveToken) throw badRequest("xboxliveToken is required");
     const fieldsStr = Array.isArray(fields) ? fields.join(",") : String(fields || "detail");
     const url = `https://titlehub.xboxlive.com/users/xuid(${xuid})/titles/titlehistory/decoration/${encodeURIComponent(fieldsStr)}?maxItems=${encodeURIComponent(maxItems)}`;
@@ -168,6 +193,7 @@ export async function getTitleHub(xuid, xboxliveToken, {
                     Authorization: xboxliveToken
                 }
             });
+            records(data?.titles, "titles");
             return data;
         } catch (err) {
             const status = err.response?.status;
@@ -176,12 +202,13 @@ export async function getTitleHub(xuid, xboxliveToken, {
                     titles: [], totalCount: 0, note: "No titles found (TitleHub returned 404)"
                 };
             }
-            throw internal("Failed to get titles (titlehub)", err.response?.data || err.message);
+            throw xboxError(err, "Failed to get titles (titlehub)");
         }
     }, 30000);
 }
 
 export async function getXboxStats(xuid, xboxliveToken) {
+    if (!isXuid(xuid)) throw badRequest("Invalid XUID");
     const url = "https://userstats.xboxlive.com/batch?operation=read";
     const body = {
         requestedusers: [xuid], requestedscids: [{
@@ -221,204 +248,106 @@ export async function getXboxStats(xuid, xboxliveToken) {
                 "x-xbl-contract-version": "1"
             }
         });
+        const users = records(data?.users, "statistics");
+        if (users.length > 1) throw badGateway("Unexpected number of Xbox statistics users");
+        if (users[0]?.xuid != null) validateXboxUser(users[0].xuid, [xuid]);
         return data;
     } catch (err) {
-        throw internal("Failed to get xbox stats", err.response?.data || err.message);
+        throw xboxError(err, "Failed to get xbox stats");
     }
+}
+
+export function aggregateXboxStats(raw) {
+    const aggregated = {MinutesPlayed: 0, BlockBrokenTotal: 0, "MobKilled.IsMonster.1": 0, DistanceTravelled: 0};
+    for (const scid of records(raw.users[0]?.scids ?? [], "statistics SCIDs")) {
+        for (const stat of records(scid.stats ?? [], "statistics")) {
+            if (typeof stat.statname !== "string" || !Object.hasOwn(aggregated, stat.statname)) continue;
+            const value = typeof stat.value === "string" ? Number(stat.value) : stat.value;
+            if (Number.isFinite(value)) aggregated[stat.statname] += value;
+        }
+    }
+    return aggregated;
 }
 
 export async function resolveXuidByGamertag(gamertag, xboxliveToken) {
-    if (!gamertag) throw badRequest("gamertag is required");
-    try {
-        const url = `https://profile.xboxlive.com/users/gt(${encodeURIComponent(gamertag)})/profile/settings?settings=Gamertag`;
-        const {data} = await http.get(url, {
-            headers: {"x-xbl-contract-version": 2, Authorization: xboxliveToken}
-        });
-        const u = data?.profileUsers?.[0];
-        return u?.id || null;
-    } catch (err) {
-        throw internal("Failed to resolve XUID by gamertag", err.response?.data || err.message);
-    }
+    return getXuidByGamertag(gamertag, xboxliveToken);
 }
 
 export async function resolveGamertagByXuid(xuid, xboxliveToken) {
-    if (!xuid) throw badRequest("xuid is required");
-    try {
-        const data = await getProfileSettings(xuid, xboxliveToken, "Gamertag");
-        const u = data?.profileUsers?.[0];
-        const setting = u?.settings?.find(s => s.id === "Gamertag");
-        return setting?.value || null;
-    } catch (err) {
-        throw internal("Failed to resolve gamertag by XUID", err.response?.data || err.message);
-    }
+    return getGamertagByXuid(xuid, xboxliveToken);
 }
 
 export async function getGamertagsBatch(xuids = [], xboxliveToken, locale) {
-    const allXuids = (xuids || []).filter(Boolean).map(x => String(x));
-    if (!allXuids.length) return {};
-
-    const urlBase = "https://profile.xboxlive.com/users/batch/profile/settings";
-    const makeHeaders = (ver) => ({
-        "x-xbl-contract-version": ver,
-        Accept: "application/json",
+    const userIds = [...new Set(xuids)];
+    if (!userIds.every(isXuid)) throw badRequest("Invalid XUID list");
+    const out = Object.fromEntries(userIds.map(id => [id, null]));
+    const url = "https://profile.xboxlive.com/users/batch/profile/settings";
+    const headers = {
+        "x-xbl-contract-version": 2,
         "Accept-Language": locale || env.ACCEPT_LANGUAGE || "en-US",
         Authorization: xboxliveToken,
         "Content-Type": "application/json; charset=utf-8"
-    });
-
-    const out = {};
-    const MAX_BATCH = 100;
-
-    const mergeUsers = (data) => {
-        const users = data?.profileUsers || data?.ProfileUsers || [];
-        for (const u of users) {
-            const xuid = u?.id;
-            const gt = (u?.settings || []).find(s => s.id === "Gamertag")?.value ?? null;
-            if (xuid) out[xuid] = gt;
-        }
     };
-
     try {
-        for (let i = 0; i < allXuids.length; i += MAX_BATCH) {
-            const slice = allXuids.slice(i, i + MAX_BATCH);
-            const userIds = slice.map(x => `xuid(${x})`);
-            const body = {userIds, settings: ["Gamertag"]};
-
-            let data;
-            try {
-                const r3 = await http.post(urlBase, body, {headers: makeHeaders(3)});
-                data = r3.data;
-            } catch (errV3) {
-                const s = errV3.response?.status;
-                if (s === 400 || s === 401 || s === 403) {
-                    try {
-                        const r2 = await http.post(urlBase, body, {headers: makeHeaders(2)});
-                        data = r2.data;
-                    } catch {
-                        const rQ = await http.post(`${urlBase}?settings=Gamertag`, {userIds}, {headers: makeHeaders(2)});
-                        data = rQ.data;
-                    }
-                } else {
-                    throw errV3;
-                }
+        for (let i = 0; i < userIds.length; i += 100) {
+            const batch = userIds.slice(i, i + 100);
+            const {data, status} = await http.post(url, {userIds: batch, settings: ["Gamertag"]}, {headers});
+            if (status === 204) continue;
+            for (const user of records(data?.profileUsers ?? data?.ProfileUsers, "profiles")) {
+                const id = validateXboxUser(user.id, batch);
+                const settings = records(user.settings ?? [], "profile settings");
+                out[id] = settings.find(setting => setting.id === "Gamertag")?.value ?? null;
             }
-
-            mergeUsers(data);
         }
-
-        if (Object.keys(out).length === allXuids.length) return out;
-    } catch {
+        return out;
+    } catch (err) {
+        throw xboxError(err, "Failed to get gamertags");
     }
+}
 
-    const CONCURRENCY = 8;
-    const queue = [...allXuids];
+function validatePeople(data, requested) {
+    const people = records(data?.people ?? data?.People, "people");
+    for (const person of people) validateXboxUser(person.xuid, requested);
+    return data;
+}
 
-    const worker = async () => {
-        while (queue.length) {
-            const x = queue.shift();
-            try {
-                const url = `https://profile.xboxlive.com/users/xuid(${x})/profile/settings?settings=Gamertag`;
-                const {data} = await http.get(url, {headers: makeHeaders(2)});
-                const u = data?.profileUsers?.[0];
-                const gt = (u?.settings || []).find(s => s.id === "Gamertag")?.value ?? null;
-                if (u?.id) out[u.id] = gt;
-            } catch {
-                try {
-                    const url = `https://profile.xboxlive.com/users/xuid(${x})/profile/settings?settings=Gamertag`;
-                    const {data} = await http.get(url, {headers: makeHeaders(3)});
-                    const u = data?.profileUsers?.[0];
-                    const gt = (u?.settings || []).find(s => s.id === "Gamertag")?.value ?? null;
-                    if (u?.id) out[u.id] = gt;
-                } catch {
-                    out[x] ??= null;
-                }
-            }
+async function readPeople(owner, group, xboxliveToken, maxItems, locale) {
+    if (!xboxliveToken) throw badRequest("xboxliveToken is required");
+    const url = `https://peoplehub.xboxlive.com/users/${owner}/people${group}?maxItems=${encodeURIComponent(maxItems)}`;
+    const call = version => http.get(url, {
+        headers: {
+            "x-xbl-contract-version": version,
+            "Accept-Language": locale || env.ACCEPT_LANGUAGE || "en-US",
+            Authorization: xboxliveToken
         }
-    };
-
-    await Promise.all(Array.from({length: 8}, () => worker()));
-    return out;
+    });
+    try {
+        const {data} = await call(4).catch(err => {
+            if (![400, 406].includes(err.response?.status)) throw err;
+            return call(3);
+        });
+        return validatePeople(data);
+    } catch (err) {
+        throw xboxError(err, "Failed to get people");
+    }
 }
 
 export async function getPeople(xboxliveToken, maxItems = 200, locale) {
-    try {
-        const url = `https://peoplehub.xboxlive.com/users/me/people?maxItems=${encodeURIComponent(maxItems)}`;
-        const {data} = await http.get(url, {
-            headers: {
-                "x-xbl-contract-version": 4,
-                Accept: "application/json",
-                "Accept-Language": locale || env.ACCEPT_LANGUAGE || "en-US",
-                Authorization: xboxliveToken
-            }
-        });
-        return data;
-    } catch (err) {
-        throw internal("Failed to get people", err.response?.data || err.message);
-    }
+    return readPeople("me", "", xboxliveToken, maxItems, locale);
 }
 
 export async function getPeopleSocial(xuid, xboxliveToken, maxItems = 200, locale) {
-    if (!xuid) throw badRequest("xuid is required");
-    if (!xboxliveToken) throw badRequest("xboxliveToken is required");
-    const url = `https://peoplehub.xboxlive.com/users/xuid(${xuid})/people/social?maxItems=${encodeURIComponent(maxItems)}`;
-
-    const headers = (ver) => ({
-        "x-xbl-contract-version": ver,
-        Accept: "application/json",
-        "Accept-Language": locale || env.ACCEPT_LANGUAGE || "en-US",
-        Authorization: xboxliveToken
-    });
-
-    try {
-        // v4 zuerst
-        const {data} = await http.get(url, {headers: headers(4)});
-        return data;
-    } catch (errV4) {
-        const s = errV4.response?.status;
-        // Bei Auth-Policies (401/403) auf v3 zurückfallen
-        if (s === 401 || s === 403) {
-            try {
-                const {data} = await http.get(url, {headers: headers(3)});
-                return data;
-            } catch (errV3) {
-                throw internal("Failed to get people (social)", errV3.response?.data || errV3.message);
-            }
-        }
-        throw internal("Failed to get people (social)", errV4.response?.data || errV4.message);
-    }
+    if (!isXuid(xuid)) throw badRequest("Invalid XUID");
+    return readPeople(`xuid(${xuid})`, "/social", xboxliveToken, maxItems, locale);
 }
 
 export async function getPeopleFollowers(xuid, xboxliveToken, maxItems = 200, locale) {
-    if (!xuid) throw badRequest("xuid is required");
-    if (!xboxliveToken) throw badRequest("xboxliveToken is required");
-    const url = `https://peoplehub.xboxlive.com/users/xuid(${xuid})/people/followers?maxItems=${encodeURIComponent(maxItems)}`;
-
-    const headers = (ver) => ({
-        "x-xbl-contract-version": ver,
-        Accept: "application/json",
-        "Accept-Language": locale || env.ACCEPT_LANGUAGE || "en-US",
-        Authorization: xboxliveToken
-    });
-
-    try {
-        // v4 zuerst
-        const {data} = await http.get(url, {headers: headers(4)});
-        return data;
-    } catch (errV4) {
-        const s = errV4.response?.status;
-        if (s === 401 || s === 403) {
-            try {
-                const {data} = await http.get(url, {headers: headers(3)});
-                return data;
-            } catch (errV3) {
-                throw internal("Failed to get people (followers)", errV3.response?.data || errV3.message);
-            }
-        }
-        throw internal("Failed to get people (followers)", errV4.response?.data || errV4.message);
-    }
+    if (!isXuid(xuid)) throw badRequest("Invalid XUID");
+    return readPeople(`xuid(${xuid})`, "/followers", xboxliveToken, maxItems, locale);
 }
 
 export async function getGameClips(xuid, xboxliveToken, {titleId, max = 24, since, continuationToken} = {}) {
+    if (!isXuid(xuid)) throw badRequest("Invalid XUID");
     const params = new URLSearchParams();
     params.set("maxItems", String(max));
     if (titleId) params.set("titleId", String(titleId));
@@ -431,37 +360,23 @@ export async function getGameClips(xuid, xboxliveToken, {titleId, max = 24, sinc
         });
         return data;
     } catch (err) {
-        throw internal("Failed to get game clips", err.response?.data || err.message);
+        throw xboxError(err, "Failed to get game clips");
     }
 }
 
 export async function getXuidByGamertag(gamertag, xboxliveToken, {refresh = false} = {}) {
     if (!gamertag) throw badRequest("gamertag is required");
-    const url = `https://profile.xboxlive.com/users/gt(${encodeURIComponent(gamertag)})/profile/settings?settings=Gamertag`;
-    const call = ver => http.get(url, {
-        headers: {"x-xbl-contract-version": ver, Authorization: xboxliveToken}
-    });
     const key = ["xuidByGamertag", tokenFingerprint(xboxliveToken), gamertag.toLowerCase()];
-    const lookup = async () => {
+    return cached(key, async () => {
         try {
-            const {data} = await call(3);
-            return data?.profileUsers?.[0]?.id || null;
-        } catch (eV3) {
-            const s = eV3.response?.status;
-            if (s === 401) throw unauthorized("Xbox token expired or invalid for Xbox Live");
-            if (s === 403) throw forbidden("Xbox profile access denied");
-            if (s === 404 || s === 204) return null;
-            try {
-                const {data} = await call(2);
-                return data?.profileUsers?.[0]?.id || null;
-            } catch (eV2) {
-                const s2 = eV2.response?.status;
-                if (s2 === 404 || s2 === 204) return null;
-                throw internal("Failed to lookup XUID by gamertag", eV2.response?.data || eV2.message);
-            }
+            const data = await readProfile(`gt(${encodeURIComponent(gamertag)})`, xboxliveToken, "Gamertag");
+            const user = data.profileUsers[0];
+            return user ? String(user.id) : null;
+        } catch (err) {
+            if (err.status === 404) return null;
+            throw err;
         }
-    };
-    return cached(key, lookup, 30000, {refresh});
+    }, 30000, {refresh});
 }
 
 export async function getGamertagByXuid(xuid, xboxliveToken) {
@@ -470,11 +385,13 @@ export async function getGamertagByXuid(xuid, xboxliveToken) {
         const data = await getProfileSettings(xuid, xboxliveToken, "Gamertag");
         const settings = data?.profileUsers?.[0]?.settings || [];
         const gt = settings.find(s => s.id === "Gamertag")?.value;
+        if (gt != null && typeof gt !== "string") throw badGateway("Invalid Xbox gamertag");
         return gt || null;
     }, 30000);
 }
 
 export async function getScreenshots(xuid, xboxliveToken, {titleId, max = 24, since, continuationToken} = {}) {
+    if (!isXuid(xuid)) throw badRequest("Invalid XUID");
     const params = new URLSearchParams();
     params.set("maxItems", String(max));
     if (titleId) params.set("titleId", String(titleId));
@@ -487,7 +404,7 @@ export async function getScreenshots(xuid, xboxliveToken, {titleId, max = 24, si
         });
         return data;
     } catch (err) {
-        throw internal("Failed to get screenshots", err.response?.data || err.message);
+        throw xboxError(err, "Failed to get screenshots");
     }
 }
 
@@ -506,9 +423,9 @@ export async function searchPeopleHub(query, xboxliveToken, {locale, maxItems = 
                 "x-xbl-contract-version": 7
             }
         });
-        return data;
+        return validatePeople(data);
     } catch (err) {
-        throw internal("Failed to search people", err.response?.data || err.message);
+        throw xboxError(err, "Failed to search people");
     }
 }
 
@@ -525,18 +442,18 @@ export async function getPeopleHubGroup(selector, xboxliveToken, {xuid = "me", l
                 "x-xbl-contract-version": 7
             }
         });
-        return data;
+        return validatePeople(data);
     } catch (err) {
-        throw internal(`Failed to get people group ${selector}`, err.response?.data || err.message);
+        throw xboxError(err, `Failed to get people group ${selector}`);
     }
 }
 
 export async function getPeopleHubBatch(xuids = [], xboxliveToken, {locale} = {}) {
-    const list = (xuids || []).filter(Boolean).map(String).slice(0, 100);
-    if (!list.length) return {people: []};
+    if (!Array.isArray(xuids) || xuids.length > 100 || !xuids.every(isXuid)) throw badRequest("Invalid XUID list");
+    if (!xuids.length) return {people: []};
     const url = "https://peoplehub.xboxlive.com/users/me/people/batch/decoration/bio,detail,multiplayerSummary,preferredColor,presenceDetail";
     try {
-        const {data} = await http.post(url, {xuids: list}, {
+        const {data} = await http.post(url, {xuids}, {
             headers: {
                 Authorization: xboxliveToken,
                 Accept: "application/json",
@@ -545,21 +462,21 @@ export async function getPeopleHubBatch(xuids = [], xboxliveToken, {locale} = {}
                 "x-xbl-contract-version": 7
             }
         });
-        return data;
+        return validatePeople(data, xuids);
     } catch (err) {
-        throw internal("Failed to get people batch", err.response?.data || err.message);
+        throw xboxError(err, "Failed to get people batch");
     }
 }
 
 export async function getPeopleHubUserByXuid(xuid, xboxliveToken, {locale} = {}) {
-    if (!xuid) throw badRequest("xuid is required");
+    if (!isXuid(xuid)) throw badRequest("Invalid XUID");
     const data = await getPeopleHubBatch([xuid], xboxliveToken, {locale});
     const people = data?.people || data?.People || [];
     return people[0] || null;
 }
 
 export async function mutateSocialRelationship(xuid, xboxliveToken, action, {locale} = {}) {
-    if (!xuid) throw badRequest("xuid is required");
+    if (!isXuid(xuid)) throw badRequest("Invalid XUID");
     const headers = {
         Authorization: xboxliveToken,
         Accept: "application/json",
@@ -591,25 +508,28 @@ export async function mutateSocialRelationship(xuid, xboxliveToken, action, {loc
             method,
             url,
             headers,
+            allowEmptyResponse: true,
             validateStatus: s => s === 200 || s === 201 || s === 204
         });
         return {ok: true, status, data: data || null};
     } catch (err) {
-        throw internal(`Failed to ${action} user`, err.response?.data || err.message);
+        throw xboxError(err, `Failed to ${action} user`);
     }
 }
 
 export async function updatePresenceTitle(xuid, xboxliveToken, body = {}, authContext = {}) {
-    if (!xuid) throw badRequest("xuid is required");
+    if (!isXuid(xuid)) throw badRequest("Invalid XUID");
     const url = `https://userpresence.xboxlive.com/users/xuid(${xuid})/devices/current/titles/current`;
     const {data, status, headers} = await xsapiRequest({
         method: "POST",
         url,
         body,
         contractVersion: 3,
+        allowEmptyResponse: true,
+        headers: {Authorization: xboxliveToken, "Accept-Language": env.ACCEPT_LANGUAGE},
         authContext: {...authContext, xboxliveToken},
         sign: !!authContext.proofKeyJwk,
-        validateStatus: s => s === 200 || s === 201
+        validateStatus: s => s === 200 || s === 201 || s === 204
     });
     return {
         ok: true,
@@ -620,12 +540,14 @@ export async function updatePresenceTitle(xuid, xboxliveToken, body = {}, authCo
 }
 
 export async function removePresenceTitle(xuid, xboxliveToken, authContext = {}) {
-    if (!xuid) throw badRequest("xuid is required");
+    if (!isXuid(xuid)) throw badRequest("Invalid XUID");
     const url = `https://userpresence.xboxlive.com/users/xuid(${xuid})/devices/current/titles/current`;
     const {data, status} = await xsapiRequest({
         method: "DELETE",
         url,
         contractVersion: 3,
+        allowEmptyResponse: true,
+        headers: {Authorization: xboxliveToken, "Accept-Language": env.ACCEPT_LANGUAGE},
         authContext: {...authContext, xboxliveToken},
         sign: !!authContext.proofKeyJwk,
         validateStatus: s => s === 200 || s === 204

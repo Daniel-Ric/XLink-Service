@@ -41,7 +41,7 @@ router.get("/xuid", jwtMiddleware, asyncHandler(async (req, res) => {
     const xboxliveToken = req.headers["x-xbl-token"];
     if (!xboxliveToken) throw badRequest("Missing x-xbl-token header");
 
-    const schema = Joi.object({gamertag: Joi.string().min(1).required()});
+    const schema = Joi.object({gamertag: Joi.string().trim().max(64).required()});
     const {value, error} = schema.validate(req.query);
     if (error) throw badRequest(error.message);
 
@@ -83,7 +83,7 @@ router.get("/gamertag", jwtMiddleware, asyncHandler(async (req, res) => {
     const xboxliveToken = req.headers["x-xbl-token"];
     if (!xboxliveToken) throw badRequest("Missing x-xbl-token header");
 
-    const schema = Joi.object({xuid: Joi.string().min(1).required()});
+    const schema = Joi.object({xuid: Joi.string().pattern(/^[1-9]\d{0,19}$/).required()});
     const {value, error} = schema.validate(req.query);
     if (error) throw badRequest(error.message);
 

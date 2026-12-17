@@ -1,9 +1,14 @@
 import swaggerJSDoc from "swagger-jsdoc";
+import {fileURLToPath} from "node:url";
 import {env} from "../config/env.js";
 import {addMissingOpenApiOperations} from "./openapiCompleteness.js";
 import {giftingPaths} from "./giftingOpenApi.js";
+import {messagingPaths} from "./messagingOpenApi.js";
+import {applyInventoryContracts, profileActivityPaths, profileOverviewRequest} from "./profileActivityOpenApi.js";
 
 const serverUrl = env.SWAGGER_SERVER_URL || `http://localhost:${env.PORT}`;
+
+const routeDirectory = fileURLToPath(new URL("../routes/", import.meta.url)).replaceAll("\\", "/");
 
 const options = {
     definition: {
@@ -39,7 +44,7 @@ const options = {
         }, {
             name: "Minecraft", description: "Minecraft multiplayer token helper and Marketplace-related features."
         }, {
-            name: "Messaging", description: "Marketplace inbox and messaging sessions."
+            name: "Messaging", description: "Minecraft inbox, message actions, settings, sessions and Realms invitations."
         }, {
             name: "Gifting", description: "Minecraft Marketplace gift checks, purchases and receiving."
         }, {
@@ -54,6 +59,8 @@ const options = {
             securitySchemes: {
                 BearerAuth: {type: "http", scheme: "bearer", bearerFormat: "JWT"}, XBLToken: {
                     type: "apiKey", in: "header", name: "x-xbl-token", description: "XBL3.0 x={uhs};{xstsToken}"
+                }, XBLUserToken: {
+                    type: "apiKey", in: "header", name: "x-xbl-user-token", description: "Xbox user token (xblToken) from the same login."
                 }, MCToken: {
                     type: "apiKey",
                     in: "header",
@@ -98,13 +105,8 @@ const options = {
                         entityTokenMaster: {type: "string"},
                         entityTokenMasterExpiresOn: {type: "string"}
                     }
-                }, ProfileOverviewRequest: {
-                    type: "object", properties: {
-                        sessionTicket: {type: "string"},
-                        playFabId: {type: "string"},
-                        includeReceipt: {type: "boolean", default: false}
-                    }
-                }, InventoryPlayFabRequest: {
+                }, ProfileOverviewRequest: profileOverviewRequest,
+                InventoryPlayFabRequest: {
                     type: "object", required: ["sessionTicket"], properties: {
                         sessionTicket: {type: "string"},
                         playFabId: {type: "string"},
@@ -182,6 +184,8 @@ const options = {
             }
         }, security: [{BearerAuth: []}], paths: {
             ...giftingPaths,
+            ...messagingPaths,
+            ...profileActivityPaths,
             "/auth/browser": {
                 get: {
                     summary: "Start Microsoft browser sign-in",
@@ -381,7 +385,7 @@ const options = {
                 }
             }
         }
-    }, apis: ["./src/routes/*.js", "./src/routes/redeem.yaml"]
+    }, apis: [`${routeDirectory}*.js`, `${routeDirectory}redeem.yaml`]
 };
 
 function normalizeCombinedSecurity(spec) {
@@ -393,6 +397,7 @@ function normalizeCombinedSecurity(spec) {
                 .map(parameter => String(parameter.name).toLowerCase()));
             const requirement = {BearerAuth: []};
             if (requiredHeaders.has("x-xbl-token")) requirement.XBLToken = [];
+            if (requiredHeaders.has("x-xbl-user-token")) requirement.XBLUserToken = [];
             if (requiredHeaders.has("x-mc-token")) requirement.MCToken = [];
             if (Object.keys(requirement).length > 1) operation.security = [requirement];
         }
@@ -401,3 +406,9 @@ function normalizeCombinedSecurity(spec) {
 }
 
 export const swaggerSpec = normalizeCombinedSecurity(addMissingOpenApiOperations(swaggerJSDoc(options)));
+applyInventoryContracts(swaggerSpec);
+
+if (env.NODE_ENV === "production") {
+    delete swaggerSpec.paths["/debug/decode-token"];
+    delete swaggerSpec.paths["/debug/decode-callback"];
+}

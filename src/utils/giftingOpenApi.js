@@ -5,11 +5,12 @@ const entityToken = {type: "string", writeOnly: true, description: "PlayFab enti
 const gamertag = {type: "string", minLength: 1, maxLength: 64, example: "Silver Howie"};
 const entityHeader = {in: "header", name: "x-entity-token", schema: {type: "string"}, required: true};
 const purchase = {offerId, gamertag, targetId, entityToken};
+const confirm = {type: "boolean", enum: [true]};
 const confirmation = {
     ...purchase,
     quoteId: uuid,
     amount: {type: "integer", minimum: 1, description: "Exact quoted Minecoin price"},
-    confirm: {type: "boolean", enum: [true]}
+    confirm
 };
 
 function operation(method, summary, fields, sender, description, optional = false) {
@@ -47,6 +48,30 @@ function operation(method, summary, fields, sender, description, optional = fals
     return {[method]: operation};
 }
 
+const inbox = operation("post", "Refresh gift inbox", {sessionId: uuid, continuationToken: {type: "string", maxLength: 65536}}, false,
+    "Session ID, gift messages from all returned categories and original inbox data", true);
+inbox.post.parameters.push(
+    {in: "header", name: "x-mc-session-id", required: false, schema: {type: "string"}, description: "Overrides Session-Id"},
+    {in: "header", name: "Session-Id", required: false, schema: {type: "string"}}
+);
+inbox.post.responses[200].headers = {"Session-Id": {schema: {type: "string"}}};
+inbox.post.responses[200].content = {"application/json": {schema: {
+    type: "object",
+    required: ["sessionId", "gifts", "data"],
+    properties: {
+        sessionId: {type: "string"},
+        gifts: {type: "array", items: {type: "object", required: ["giftId"], properties: {giftId: {type: "string"}}}},
+        data: {type: "object"}
+    }
+}}};
+
+const decline = operation("post", "Decline a received gift", {giftId: uuid, confirm}, false, "Gift decline result");
+decline.post.responses[200].content = {"application/json": {schema: {
+    type: "object",
+    required: ["declined"],
+    properties: {declined: {type: "boolean"}}
+}}};
+
 export const giftingPaths = {
     "/lookup/player-id": {
         get: {
@@ -67,8 +92,8 @@ export const giftingPaths = {
         "Eligibility, reasons, offer, balance and both checks. Eligible gifts include a single-use quoteId valid for 60 seconds."),
     "/gifting/send": operation("post", "Confirm a final Minecoin gift purchase", confirmation, true,
         "Transaction IDs and gift status. Only the recipient can retrieve the giftId."),
-    "/gifting/inbox": operation("post", "Refresh gift inbox", {sessionId: uuid, continuationToken: {type: "string"}}, false,
-        "Session ID, gift messages and original inbox data with continuationToken", true),
+    "/gifting/inbox": inbox,
     "/gifting/status": operation("get", "Read received gift status", {giftId: uuid}, false, "Current gift status"),
-    "/gifting/accept": operation("post", "Accept a received gift", {giftId: uuid}, false, "Acceptance and itemsAccepted count")
+    "/gifting/accept": operation("post", "Accept a received gift", {giftId: uuid}, false, "Acceptance and itemsAccepted count"),
+    "/gifting/decline": decline
 };

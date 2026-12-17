@@ -97,7 +97,8 @@ Validated via Joi (`src/config/env.js`).
 | `HTTP_TIMEOUT_MS`  | `15000`       | Timeout for outgoing HTTP calls (ms)                                     |
 | `LOG_LEVEL`        | `info`        | General log level                                                        |
 | `LOG_PRETTY`       | `true` (dev)  | Pretty logs (`true`/`false`), defaults to `false` in production           |
-| `MC_GAME_VERSION`  | `1.21.62`     | Minecraft game version for token generation                              |
+| `MC_GAME_VERSION`  | `1.26.71`     | Minecraft game version for token generation                              |
+| `MC_NETWORK_PROTOCOL_VERSION` | `2259` | Bedrock network protocol for Realms invitation requests |
 | `MC_PLATFORM`      | `Windows10`   | Platform identifier for Minecraft                                        |
 | `PLAYFAB_TITLE_ID` | `20ca2`       | PlayFab Title ID                                                         |
 | `ACCEPT_LANGUAGE`  | `en-US`       | Default `Accept-Language` for TitleHub                                   |
@@ -161,7 +162,7 @@ Authentication responses include `microsoftAuthFlow` (`browser` or `device`). Cl
 
 Client handoff sessions created by `POST /auth/browser/session` use a private, one-time polling token. First-time clients may create a session without a JWT. During re-authentication, clients should include their valid XLink bearer JWT; the Microsoft account completing the browser flow must then have the same XUID, and mismatched logins are discarded.
 
-API JWTs contain non-reversible fingerprints of Xbox, redeem and PlayFab credentials issued with them. Protected routes reject those supplied upstream credentials when they are not bound to the current API JWT. Minecraft tokens are refreshed independently, so their issuing endpoint is protected through the bound PlayFab session ticket instead of pinning a short-lived Minecraft token into the JWT. Existing JWTs issued before this contract change must be replaced by completing or refreshing the Microsoft authentication flow.
+API JWTs contain fingerprints of the Xbox, redeem, PlayFab and Minecraft credentials issued with them. Use credentials from the same login. Keep the replacement `jwt` and `mcToken` returned by `POST /minecraft/token` together. `POST /minecraft/token/refresh` also rotates the `sessionTicket`. Existing clients must update the JWT when they replace a Minecraft token. Inventory, wishlist, messaging, gifting and profile reads validate the session binding.
 
 Microsoft references used for this implementation:
 
@@ -279,6 +280,8 @@ curl "http://localhost:3000/inventory/minecraft?includeReceipt=false"   -H "Auth
 curl -X POST http://localhost:3000/inventory/playfab   -H "Authorization: Bearer <JWT>"   -H "Content-Type: application/json"   -d '{"sessionTicket":"<PLAYFAB_SESSION_TICKET>","count":50}'
 ```
 
+`/inventory/playfab` and `/profile/overview` now default to the signed-in master account. Use `"entityType":"title_player_account"` for the previous inventory scope. A supplied `playFabId` must match the session owner. Both inventory routes, including the test route, accept a [page size of 1–50](https://learn.microsoft.com/en-us/rest/api/playfab/economy/inventory/get-inventory-items?view=playfab-rest). Pass the returned `continuationToken` back to the same route with unchanged parameters. Inventory includes entitlements such as subscriptions and wallets. Item counts alone cannot establish a purchase total.
+
 ### 9) PlayFab inventory test (title id e9d1) → `/inventory/playfab/test`
 ```bash
 curl -X POST http://localhost:3000/inventory/playfab/test   -H "Authorization: Bearer <JWT>"   -H "Content-Type: application/json"   -d '{"playfabToken":"XBL3.0 x=<uhs>;<xstsToken>","entityType":"title_player_account","count":50}'
@@ -327,14 +330,38 @@ curl -X POST http://localhost:3000/debug/decode-token   -H "Authorization: Beare
 |-------:|--------------------|--------------------------------------------|---------------|
 | GET    | `/profile/me`      | Profile settings (selectable fields)       | `x-xbl-token` |
 | GET    | `/profile/titles`  | User's TitleHub list                       | `x-xbl-token` |
-| POST   | `/profile/overview`| Combined profile, stats, optional inventory| `x-xbl-token` |
+| POST   | `/profile/overview`| Profile, Xbox stats and optional account details | `x-xbl-token` |
 | GET    | `/titles/recent`   | Recently played (sorted)                   | `x-xbl-token` |
+
+#### Optional profile details
+
+Each flag defaults to `false`. Send only the flags you need with your bearer JWT and matching `x-xbl-token`. The two Minecraft options accept either the matching `x-mc-token` header or a bound `sessionTicket` in the JSON body. All PlayFab options require the bound `sessionTicket`.
+
+| Request flag | Response field | Contents |
+|---|---|---|
+| `includeSubscriptions` | `minecraft.subscriptions` | Active and expired subscriptions from Minecraft Entitlements only, grouped by product |
+| `includeReportStatus` | `minecraft.reportStatus` | Report warning threshold |
+| `includeProfileVersion` | `playfab.profileVersion` | Title profile version, identified by `playfab.profileVersionEntity` |
+| `includeStatistics` | `playfab.statistics`, `playfab.loginCount` | Player statistics and an optional login count |
+| `includeTransactions` | `playfab.transactionHistory`, `playfab.transactionCount` | All available transactions and the number of unique transaction IDs in the default collection |
+
+```bash
+curl -X POST http://localhost:3000/profile/overview \
+  -H "Authorization: Bearer <JWT>" \
+  -H "x-xbl-token: <XBOX_LIVE_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"sessionTicket":"<PLAYFAB_SESSION_TICKET>","includeSubscriptions":true,"includeReportStatus":true,"includeProfileVersion":true,"includeStatistics":true,"includeTransactions":true}'
+```
+
+Omit `playFabId` when requesting the profile version or transactions. These calls use the signed-in player. For any of these options, a supplied `x-mc-token` must match the bearer session. If an optional upstream call fails, that section is `null` and the top-level `errors` object records its HTTP status under the request flag, for example `{"errors":{"includeStatistics":403}}`. Other successful sections remain available.
+
+`topCreators` ranks up to five creators using IDs from receipts or inventory entries. The overview prefers Minecraft entitlements when PlayFab has more inventory pages or yields no creator IDs. The ranking reflects the available items and may be incomplete.
 
 ### Presence & People
 | Method | Endpoint                   | Description                         | Headers       |
 |-------:|----------------------------|-------------------------------------|---------------|
 | GET    | `/presence/me`             | Presence for the authenticated user | `x-xbl-token` |
-| POST   | `/presence/batch`          | Presence for multiple XUIDs         | `x-xbl-token` |
+| POST   | `/presence/batch`          | Presence for 1–1,100 unique XUIDs         | `x-xbl-token` |
 | GET    | `/people/friends`          | Mutual friends                      | `x-xbl-token` |
 | GET    | `/people/followers`        | Followers                           | `x-xbl-token` |
 | GET    | `/people/friends/presence` | Presence for first N friends        | `x-xbl-token` |
@@ -348,37 +375,117 @@ curl -X POST http://localhost:3000/debug/decode-token   -H "Authorization: Beare
 ### Achievements & Stats
 | Method | Endpoint                 | Description                                   | Headers       |
 |-------:|--------------------------|-----------------------------------------------|---------------|
-| GET    | `/achievements/me`       | Achievements (optional `titleId`)             | `x-xbl-token` |
-| GET    | `/achievements/summary`  | Aggregated earned/total for a title           | `x-xbl-token` |
+| GET    | `/achievements/me`       | Achievement page with optional `titleId` and `continuationToken`             | `x-xbl-token` |
+| GET    | `/achievements/summary`  | Earned and total counts across pages for one title           | `x-xbl-token` |
 | GET    | `/stats/xbox/me`         | Xbox stats (Minecraft SCIDs) + aggregates     | `x-xbl-token` |
 
 ### Inventory & Minecraft
 | Method | Endpoint                           | Description                                           | Headers      |
 |-------:|------------------------------------|-------------------------------------------------------|--------------|
 | POST   | `/inventory/playfab`               | PlayFab inventory via SessionTicket/EntityToken       | —            |
+| POST   | `/inventory/playfab/transactions`  | PlayFab transaction history for one collection       | —            |
 | POST   | `/inventory/playfab/test`          | PlayFab inventory test via XSTS (title id e9d1)       | —            |
 | GET    | `/inventory/minecraft`             | Minecraft entitlements (optional `includeReceipt`)    | `x-mc-token` |
+| GET    | `/inventory/minecraft/subscriptions` | Active and expired subscriptions by product        | `x-mc-token` |
 | GET    | `/inventory/minecraft/balances`    | Minecraft Marketplace currency balances               | `x-mc-token` |
 | POST   | `/inventory/minecraft/capes`       | Minecraft Dressing Room capes layout page (body optional) | `x-mc-token` |
 | GET    | `/inventory/minecraft/creators/top`| Top creators from entitlements (by item count)        | `x-mc-token` |
 | GET    | `/inventory/minecraft/search`      | Search entitlements (`productId`, `q`, `limit`)       | `x-mc-token` |
 | POST   | `/wishlist/list`                   | Marketplace wishlist page                             | `x-mc-token` |
 | POST   | `/wishlist/item`                   | Add/remove Marketplace wishlist item                  | `x-mc-token` |
+| POST   | `/messaging/inbox`                 | Minecraft Inbox with category history and optional Realms invitations | `x-mc-token` |
 | POST   | `/messaging/inbox/start`           | Marketplace inbox session (start/resume)              | `x-mc-token` |
 | POST   | `/messaging/session/start`         | Alias of inbox start                                  | `x-mc-token` |
-| POST   | `/messaging/inbox/event`           | Mark seen/delete message events                       | `x-mc-token` |
-| POST   | `/minecraft/token`                 | Create Minecraft multiplayer token from SessionTicket | —            |
+| POST   | `/messaging/inbox/event`           | Message events, badge settings and bulk actions       | `x-mc-token` |
+| POST   | `/minecraft/token`                 | Issue Minecraft token and matching JWT from SessionTicket | —            |
 | POST   | `/minecraft/token/refresh`         | Rotate SessionTicket + Minecraft token + bound API JWT | —            |
+| GET    | `/minecraft/report/counter`        | Report warning threshold status                      | `x-mc-token` |
+
+### Minecraft Inbox
+
+Use `POST /messaging/inbox` with a bearer JWT and the matching `x-mc-token`. An empty JSON object loads the categories advertised by Minecraft and follows each category's pages. Pass `{"category":"news"}` to limit the result or `{"allPages":false}` to load only the session snapshot. Category types include `news`, `realms`, `invites`, `marketplacepass`, `feedback` and `gifts`. Availability depends on the account and service. Minecraft filters inbox content by the exact spelling of `device.playFabTitleId` when issuing the Minecraft token. xLink sends that field in uppercase (`20CA2` for Bedrock) even when `PLAYFAB_TITLE_ID` is configured as `20ca2`. After upgrading, sign in again or call `POST /minecraft/token` with the current bound `sessionTicket` and use the new `jwt` and `mcToken` together. Refreshing only the messaging session keeps the old Minecraft token.
+
+Each category has display metadata, total and unread counts, a deletion flag, a continuation token and a `messages` list. Messages keep Minecraft's fields, including template data and button IDs. xLink adds `read`, `canDelete`, `expired`, `expiryDaysLeft` and `section`. Feedback uses the `sentiment` section and exposes option IDs. Other messages use `recent` through seven UTC calendar days after receipt, then `history`. Check `complete` before treating an empty result as final. xLink stops at a repeated token or 100 pages per category and flags incomplete counts.
+
+All paths below are POST requests relative to `/messaging/inbox`.
+
+| Path | Input and behavior |
+|------|--------------------|
+| `/start` | Start a session or supply `previousSessionId` and the previous global `continuationToken`. The alias `/messaging/session/start` remains available. |
+| `/refresh` | Pass the current `sessionId` and global `continuationToken` for updates. |
+| `/retrieve` | Pass `category`, the current `sessionId` and that category's `continuationToken` for one page. |
+| `/message` | Fetch by `instanceId` or `id` without changing read status. With only `id`, selects the newest match. |
+| `/read` | Send the appropriate impression for an unread `instanceId`. A message already read returns `changed: false`. |
+| `/delete` | Permanently delete an eligible `instanceId` with `confirm: true`. |
+| `/read-all`, `/delete-all-read` | Send the global action with `confirm: true`. Deletion is permanent and applies to eligible read messages. |
+| `/click` | Pass `instanceId` and `buttonId` to report a click. The caller handles navigation. |
+| `/submit` | Pass `instanceId` and `sentimentSubmittedOption` using an ID from the feedback options. |
+| `/settings` | Supply `inboxSettings` with both booleans `showMessageBadges` and `showInvitationBadges`. The friends-only invite filter belongs to the game client. |
+| `/player-safety` | Read incoming safety messages. This endpoint provides no report history. |
+| `/event` | Send a single event or a nonempty `events` array. Use the event rules below. |
+
+Session routes preserve the original Minecraft envelope. Use `result.id` for the body session ID and send the returned `Session-Id` header as `Session-Id` or `x-mc-session-id`. Refresh and event requests use the global cursor. A retrieve response's `result.continuationToken` only advances its category. Single-message actions also accept `category` and `id` to narrow the lookup.
+
+The dedicated settings and bulk routes start a session if no session ID is supplied. The low-level event route preserves direct single-message deletes for existing integrations. Confirm the selected message in your UI before submitting a delete event.
+
+In `/event`, `Impression`, `ControlImpression`, `Dismiss`, `Delete`, `Click` and `Submit` require `instanceId` and `reportId`. Clicks also require `buttonId` and submissions require `sentimentSubmittedOption`. `SettingsUpdate` takes the two badge flags inside `inboxSettings`. `ReadAll` and `DeleteAllRead` each require `confirm: true`, including in a batch. xLink supplies a UTC timestamp if omitted. Include a time zone with explicit `eventDateTime` values.
+
+**Realms invitations** use a bearer JWT and `x-xbl-user-token` containing the `xblToken` from the same login. Sign in again if the JWT predates this binding. `POST /messaging/inbox/invites` returns the Realms list and accepts `{"pendingOnly":true}`. To include the list and its normalized messages in the main Inbox, send `{"includeInvites":true}` with both token headers. Game invitations delivered via live multiplayer events are outside the Realms list. Use `/invites/accept`, `/invites/reject` or `/invites/delete` with `invitationId` and `confirm: true`. Deletion is restricted to accepted, rejected or expired invitations.
+
+In Postman, set the collection variable `inbox_action` to the exact path of the intended write request for a single execution. Review the selected IDs and explicitly set `confirm` where required. The collection skips these writes by default.
+
+**Subscriptions and report status** require a bearer JWT and its matching `x-mc-token`. The subscription route reads `/api/v1.0/subscriptions/client/state` from Minecraft Entitlements. Each entry in `products` has the upstream product key in `type`, a readable `name` that falls back to the key, and separate `active` and `expired` lists. A missing list is `null`. An empty list means the service returned no entries for that status. The service may omit older subscriptions.
+
+Subscription entries contain `id`, `sku`, `expirationDate`, `friendlyId`, `marketplace` and `sources`. Missing text fields are `null`. xLink merges active entries with the same nonempty ID within a product. The `sources` array identifies the `platform` view, the `global` view or both. Expired entries come from the global view.
+
+Minecraft Safety's `/api/v1.0/report/counter` supplies the boolean `hasReachedWarningThreshold`. xLink exposes only that flag. Report totals and submission dates are unavailable.
+
+**Transaction history** · Send a bearer JWT and the matching `sessionTicket` to `POST /inventory/playfab/transactions`. This request reads all available transactions for the signed-in master account in the `default` collection.
+
+```json
+{"sessionTicket":"<PLAYFAB_SESSION_TICKET>"}
+```
+
+xLink reads the creation date from [PlayFab GetAccountInfo](https://learn.microsoft.com/en-us/rest/api/playfab/client/account-management/get-account-info?view=playfab-rest). It uses the first valid timestamp in this order — `AccountInfo.Created`, `AccountInfo.TitleInfo.Created`, then `AccountInfo.TitleInfo.FirstLogin`. The latter two dates can be later than account creation. The response identifies the chosen field in `startSource` and the scanned range in `since` and `until`.
+
+xLink fixes the end time at the start of the scan, reads every page in each [six-month window](https://learn.microsoft.com/en-us/xbox/playfab/economy-monetization/economy-v2/inventory/transaction-history) and counts each `TransactionId` once. Adjacent windows share an inclusive boundary. Each entry in `windows` reports `since`, `until`, `pagesFetched` and `uniqueCount` for newly encountered IDs. Their counts add up to `totalCount`. The response also reports the overall `pagesFetched` and `duplicatesRemoved`, with `continuationToken` set to `null`.
+
+`totalCount` includes purchases, redemptions and inventory updates visible to the selected entity and collection. PlayFab can omit older events, so the count may fall short of the lifetime total. With `includeTransactions: true`, `POST /profile/overview` returns the same scan for the default collection and copies `totalCount` to `playfab.transactionCount`. If the scan fails, both `playfab.transactionHistory` and `playfab.transactionCount` are `null` and `errors.includeTransactions` contains the HTTP status.
+
+**Choosing a mode** · Omit all paging and date fields for an automatic scan or explicitly set `all` to `true`. For one page, set `all` to `false` or supply `count`, `since` or `continuationToken`. Combining `all: true` with `count`, `since`, `until` or `continuationToken` returns HTTP 400.
+
+| Field | Meaning |
+|---|---|
+| `entityType` | `master_player_account` (default) or `title_player_account`, which can have a separate, empty history |
+| `collectionId` | Inventory collection, defaults to `"default"` |
+| `all` | `true` for an automatic scan or `false` for one page |
+| `count` | Single-page size from 1 to 50, defaults to 50 in single-page mode |
+| `since` | Inclusive start time in ISO 8601 format with a time zone, e.g. `2025-01-01T00:00:00Z` |
+| `until` | Inclusive end time with a time zone. Requires `since` and a window of at most six months. |
+| `continuationToken` | Token from the previous page. Omit for the first page. |
+
+```json
+{"sessionTicket":"<PLAYFAB_SESSION_TICKET>","since":"2025-01-01T00:00:00Z","until":"2025-06-30T23:59:59.999Z","count":50}
+```
+
+In single-page mode, [PlayFab Inventory/GetTransactionHistory](https://learn.microsoft.com/en-us/rest/api/playfab/economy/inventory/get-transaction-history?view=playfab-rest) defaults to the past six months. Keep the entity, collection, page size and time window unchanged when following a `continuationToken`. Stop when it is `null`. Both modes return `entity`, `collectionId`, `transactions`, `pageCount` and `continuationToken`. In either mode, `pageCount` equals the length of the returned `transactions` array. The scan metadata and `totalCount` appear only in automatic mode.
 
 ### PlayFab
 | Method | Endpoint                    | Description                                      |
 |-------:|-----------------------------|--------------------------------------------------|
 | POST   | `/playfab/account`          | PlayFab account info via SessionTicket           |
 | POST   | `/playfab/profile`          | Player profile via SessionTicket/PlayFabId       |
+| POST   | `/playfab/profile/version`  | Current profile version for the default entity  |
+| POST   | `/playfab/statistics`       | Available player statistics and login count     |
 | POST   | `/playfab/catalog`          | Catalog items (optional catalog version)         |
 | POST   | `/playfab/titledata`        | TitleData values (optional keys)                 |
 | POST   | `/playfab/userdata`         | UserData (optional keys or PlayFabId)            |
 | POST   | `/playfab/userdata/readonly`| UserReadOnlyData (optional keys or PlayFabId)    |
+
+For `/playfab/profile/version` and `/playfab/statistics`, send the bearer JWT and `{"sessionTicket":"<PLAYFAB_SESSION_TICKET>"}` from the same session.
+
+* The version response includes `entity` (`Type`, `Id`) and `profileVersion` from PlayFab's `/Profile/GetProfile` field `data.Profile.VersionNumber`.
+* The statistics response includes `statistics` from `/Client/GetPlayerStatistics` and `loginCount`. The count is `null` unless PlayFab returns an explicit, valid `LoginCount` statistic. Availability depends on the title.
 
 ### Redeem
 
@@ -396,6 +503,9 @@ The previous Store RedeemNow contract accepted `market`, `locale`, and browser o
 Claim returns `result.succeeded` and `result.failed` with `codeOutcome: "unverified"`. The upstream response can contain earlier purchases and does not reliably identify the entry for the submitted code. xLink sends each transaction once and reports a timeout or ambiguous upstream response as `MARKETPLACE_OUTCOME_UNKNOWN`. Check the account's inventory before resubmitting a code after an ambiguous response. Receipt sync is an explicit call using the original receipt.
 
 ### Debug & Health
+
+Production omits both debug routes from Express and OpenAPI. The debug token decoder accepts either one token or a nonempty token map.
+
 | Method | Endpoint              | Description                          |
 |-------:|-----------------------|--------------------------------------|
 | POST   | `/debug/decode-token` | Decode JWT, XSTS (XBL3.0), MCToken, and PlayFab sessionTicket token (no verify) |
@@ -425,11 +535,12 @@ Sign in again after upgrading to obtain the new token bindings. All routes need 
 | POST | /gifting/inbox | Optional sessionId and continuationToken |
 | GET | /gifting/status | giftId |
 | POST | /gifting/accept | giftId |
+| POST | /gifting/decline | giftId and confirm set to true |
 
 1. Use the catalog ItemId as `offerId` and supply the recipient's `gamertag` (for example `Silver Howie`) or a 16-character uppercase hexadecimal `targetId`. For GET requests with a gamertag, URL-encode the name and pass the PlayFab entity token in the `x-entity-token` header. Prepare returns both eligibility results, quota, balance, offer and rejection reasons. Only eligible requests receive a quote.
 2. For gamertag purchases, `/gifting/send` refreshes the name mapping and checks both the XUID and player ID against the quote. Show the recipient and `offer.price` to the sender. After confirmation, send the same fields with that exact amount and the single-use quote ID within 60 seconds. Quotes are session-bound and held in a bounded process-local cache. Use sticky routing across replicas. A restart or eviction requires a new quote.
 3. Send rechecks the conditions and consumes the quote even if the upstream request fails. Save the transaction IDs. If the outcome is uncertain, check the balance and recipient inbox before attempting another purchase. Never automatically repeat a purchase.
-4. With the recipient's credentials, refresh the inbox and read the message-level `giftId`. Reuse `sessionId` and `data.continuationToken` for subsequent refreshes. Check status and accept the selected gift. The sender receives no gift ID or acceptance notification.
+4. With the recipient's credentials, refresh the inbox and read the message-level `giftId`. Reuse `sessionId` and `data.continuationToken` for subsequent refreshes. Check the gift status before accepting or declining a pending gift. The sender receives no gift ID or acceptance notification.
 
 ## ⛔ Rate Limiting
 
@@ -524,8 +635,8 @@ Please follow the code style and provide clear descriptions to ease reviews.
 * **How do I obtain `x-xbl-token`?**  
   From `/auth/callback` — it returns JWT, XBL/XSTS, PlayFab, and MC tokens.
 
-* **Missing `x-mc-token`?**  
-  Either get it from `/auth/callback` or create one via `/minecraft/token` using a PlayFab SessionTicket.
+* **Missing `x-mc-token`?**
+  Use the `mcToken` and matching JWT from `/auth/callback` or `/minecraft/token/refresh`.
 
 * **Title localization & images?**  
   Send `Accept-Language` (e.g., `en-US,en;q=0.9`) with TitleHub endpoints.

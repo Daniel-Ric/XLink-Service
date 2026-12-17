@@ -2,10 +2,10 @@ import express from "express";
 import Joi from "joi";
 import {jwtMiddleware, signJwt} from "../utils/jwt.js";
 import {asyncHandler} from "../utils/async.js";
-import {getMCToken} from "../services/minecraft.service.js";
+import {getMCReportCounter, getMCToken} from "../services/minecraft.service.js";
 import {loginWithXbox} from "../services/playfab.service.js";
 import {badGateway, badRequest} from "../utils/httpError.js";
-import {mergeTokenBindings} from "../utils/tokenBinding.js";
+import {assertTokenBinding, mergeTokenBindings} from "../utils/tokenBinding.js";
 import {env} from "../config/env.js";
 
 const router = express.Router();
@@ -44,11 +44,14 @@ function preventTokenCaching(res) {
  */
 router.post("/token", jwtMiddleware, asyncHandler(async (req, res) => {
     const schema = Joi.object({sessionTicket: Joi.string().required()});
-    const {value, error} = schema.validate(req.body);
+    const {value, error} = schema.validate(req.body ?? {});
     if (error) throw badRequest(error.message);
     const mcToken = await getMCToken(value.sessionTicket);
     preventTokenCaching(res);
-    res.json({mcToken});
+    const {xuid, gamertag, uhs, playFabId, redeemRelyingParty} = req.user;
+    const tokenBindings = mergeTokenBindings(req.user.tokenBindings, {minecraft: mcToken});
+    const jwt = signJwt({xuid, gamertag, uhs, playFabId, redeemRelyingParty, tokenBindings});
+    res.json({mcToken, jwt, expiresIn: env.JWT_EXPIRES_IN || "1h"});
 }));
 
 /**
@@ -107,7 +110,7 @@ router.post("/token/refresh", jwtMiddleware, asyncHandler(async (req, res) => {
         ageRange: Joi.string().valid("Unknown", "Child", "Teen", "Adult")
     });
 
-    const {value, error} = schema.validate(req.body);
+    const {value, error} = schema.validate(req.body ?? {});
     if (error) throw badRequest(error.message);
 
     const {SessionTicket, PlayFabId} = (await loginWithXbox(value.playfabToken)) || {};
@@ -124,7 +127,7 @@ router.post("/token/refresh", jwtMiddleware, asyncHandler(async (req, res) => {
         sessionTicket: SessionTicket,
         minecraft: mcToken
     });
-    const jwt = signJwt({xuid, gamertag, uhs, redeemRelyingParty, tokenBindings});
+    const jwt = signJwt({xuid, gamertag, uhs, playFabId: PlayFabId, redeemRelyingParty, tokenBindings});
 
     preventTokenCaching(res);
     res.json({
@@ -134,6 +137,14 @@ router.post("/token/refresh", jwtMiddleware, asyncHandler(async (req, res) => {
         playFabId: PlayFabId,
         mcToken
     });
+}));
+
+router.get("/report/counter", jwtMiddleware, asyncHandler(async (req, res) => {
+    const mcToken = req.headers["x-mc-token"];
+    if (!mcToken) throw badRequest("Missing x-mc-token header");
+    assertTokenBinding(req.user, "minecraft", mcToken);
+    preventTokenCaching(res);
+    res.json(await getMCReportCounter(mcToken));
 }));
 
 export default router;

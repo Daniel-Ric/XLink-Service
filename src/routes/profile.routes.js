@@ -1,14 +1,60 @@
 import express from "express";
 import Joi from "joi";
 import {jwtMiddleware} from "../utils/jwt.js";
-import {asyncHandler} from "../utils/async.js";
-import {getProfileSettings, getTitleHub, getXboxStats} from "../services/xbox.service.js";
-import {getEntityToken, getPlayFabInventory} from "../services/playfab.service.js";
-import {getMCInventory, getMCToken} from "../services/minecraft.service.js";
-import {badGateway, badRequest} from "../utils/httpError.js";
-import jwtLib from "jsonwebtoken";
+import {asyncHandler, responseSignal} from "../utils/async.js";
+import {aggregateXboxStats, getProfileSettings, getTitleHub, getXboxStats} from "../services/xbox.service.js";
+import {
+    getEntityToken, getInventoryEntity, getPlayFabInventory, getPlayFabProfileVersion, getPlayFabStatistics, getPlayFabTransactionHistory
+} from "../services/playfab.service.js";
+import {getMCInventory, getMCReportCounter, getMCSubscriptions, getMCToken, getTopCreators} from "../services/minecraft.service.js";
+import {HttpError, badGateway, badRequest} from "../utils/httpError.js";
+import {assertTokenBinding} from "../utils/tokenBinding.js";
 
 const router = express.Router();
+
+function inventoryItems(items, includeReceipt, service) {
+    if (!Array.isArray(items) || items.some(item => !item || typeof item !== "object" || Array.isArray(item))) {
+        throw badGateway(`${service} returned an invalid inventory response`);
+    }
+    if (includeReceipt) return items;
+    return items.map(({Receipt, receipt, ...rest}) => rest);
+}
+
+async function getProfileActivity(options, mcToken, entityData, signal) {
+    const errors = {};
+    async function optional(flag, read) {
+        if (!options[flag]) return;
+        try {
+            return await read();
+        } catch (err) {
+            if (!(err instanceof HttpError)) throw err;
+            errors[flag] = err.status;
+            return null;
+        }
+    }
+
+    const [subscriptions, reportStatus, version, stats, transactionHistory] = await Promise.all([
+        optional("includeSubscriptions", () => getMCSubscriptions(mcToken)),
+        optional("includeReportStatus", () => getMCReportCounter(mcToken)),
+        optional("includeProfileVersion", async () => {
+            const profileEntity = entityData.Entity.Type === "title_player_account" ? entityData : await getEntityToken(options.sessionTicket);
+            return getPlayFabProfileVersion(profileEntity);
+        }),
+        optional("includeStatistics", () => getPlayFabStatistics(options.sessionTicket)),
+        optional("includeTransactions", () => getPlayFabTransactionHistory(entityData, options.sessionTicket, "default", signal))
+    ]);
+
+    return {
+        minecraft: {subscriptions, reportStatus},
+        playfab: {
+            ...(options.includeProfileVersion && {profileVersion: version?.profileVersion ?? null, profileVersionEntity: version?.entity ?? null}),
+            ...(options.includeStatistics && {statistics: stats?.statistics ?? null, loginCount: stats?.loginCount ?? null}),
+            ...(options.includeTransactions && {transactionCount: transactionHistory?.totalCount ?? null}),
+            transactionHistory
+        },
+        errors: Object.keys(errors).length ? errors : undefined
+    };
+}
 
 /**
  * @swagger
@@ -43,7 +89,8 @@ router.get("/me", jwtMiddleware, asyncHandler(async (req, res) => {
     const {xuid} = req.user;
     const xboxliveToken = req.headers["x-xbl-token"];
     if (!xboxliveToken) throw badRequest("Missing x-xbl-token header");
-    const settings = req.query.settings || "GameDisplayPicRaw,Gamerscore,Gamertag";
+    const {value: settings, error} = Joi.string().trim().default("GameDisplayPicRaw,Gamerscore,Gamertag").validate(req.query.settings);
+    if (error) throw badRequest(error.message);
     const profile = await getProfileSettings(xuid, xboxliveToken, settings);
     res.json(profile);
 }));
@@ -78,7 +125,7 @@ router.get("/titles", jwtMiddleware, asyncHandler(async (req, res) => {
     const {xuid} = req.user;
     const xboxliveToken = req.headers["x-xbl-token"];
     if (!xboxliveToken) throw badRequest("Missing x-xbl-token header");
-    const locale = req.headers["accept-language"]; // wird in den Service durchgereicht
+    const locale = req.headers["accept-language"];
     const titles = await getTitleHub(xuid, xboxliveToken, {locale});
     res.json(titles);
 }));
@@ -127,78 +174,61 @@ router.post("/overview", jwtMiddleware, asyncHandler(async (req, res) => {
 
     const bodySchema = Joi.object({
         sessionTicket: Joi.string().optional(),
-        playFabId: Joi.string().optional(),
-        includeReceipt: Joi.boolean().default(false)
+        playFabId: Joi.string().trim().optional(),
+        entityType: Joi.string().valid("title_player_account", "master_player_account"),
+        includeReceipt: Joi.boolean().default(false),
+        includeSubscriptions: Joi.boolean().default(false),
+        includeReportStatus: Joi.boolean().default(false),
+        includeProfileVersion: Joi.boolean().default(false),
+        includeStatistics: Joi.boolean().default(false),
+        includeTransactions: Joi.boolean().default(false)
     });
 
-    const rawBody = req.body || {};
+    if (Array.isArray(req.body)) throw badRequest("Expected a JSON object");
+    const {IncludeReceipt, ...rawBody} = req.body || {};
     const normalizedBody = {
         ...rawBody,
-        includeReceipt: typeof rawBody.includeReceipt !== "undefined" ? rawBody.includeReceipt : rawBody.IncludeReceipt
+        includeReceipt: typeof rawBody.includeReceipt !== "undefined" ? rawBody.includeReceipt : IncludeReceipt
     };
 
     const {value, error} = bodySchema.validate(normalizedBody);
     if (error) throw badRequest(error.message);
 
+    let mcToken = req.headers["x-mc-token"] || null;
+    const minecraftActivity = value.includeSubscriptions || value.includeReportStatus;
+    const requiresDefaultEntity = value.includeProfileVersion || value.includeTransactions;
+    const playFabActivity = requiresDefaultEntity || value.includeStatistics;
+    if (minecraftActivity && !mcToken && !value.sessionTicket) {
+        throw badRequest("Missing x-mc-token header or sessionTicket");
+    }
+    assertTokenBinding(req.user, "minecraft", mcToken);
+    if ((playFabActivity || value.entityType || value.playFabId) && !value.sessionTicket) {
+        throw badRequest("sessionTicket is required for PlayFab activity");
+    }
+    if (value.playFabId && requiresDefaultEntity) {
+        throw badRequest("Omit playFabId when requesting profile version or transactions");
+    }
+    res.setHeader("Cache-Control", "no-store");
+
     const profile = await getProfileSettings(xuid, xboxliveToken, "GameDisplayPicRaw,Gamerscore,Gamertag");
 
     const statsRaw = await getXboxStats(xuid, xboxliveToken);
-    const aggregated = {MinutesPlayed: 0, BlockBrokenTotal: 0, "MobKilled.IsMonster.1": 0, DistanceTravelled: 0};
-    const user = statsRaw?.users?.[0];
-    if (user?.scids) {
-        for (const scid of user.scids) {
-            for (const stat of (scid.stats || [])) {
-                const v = parseFloat(stat.value);
-                if (!Number.isNaN(v)) aggregated[stat.statname] = (aggregated[stat.statname] || 0) + v;
-            }
-        }
-    }
+    const aggregated = aggregateXboxStats(statsRaw);
 
     let playfab = null;
+    let entityData;
+    let hasMoreItems = false;
     let mcInventory = null;
-    let mcToken = req.headers["x-mc-token"] || null;
     let topCreators = [];
 
     if (value.sessionTicket) {
-        let entityData;
-        if (value.playFabId) {
-            entityData = await getEntityToken(value.sessionTicket, {
-                Type: "master_player_account", Id: value.playFabId
-            });
-        } else {
-            entityData = await getEntityToken(value.sessionTicket);
-        }
+        entityData = await getInventoryEntity(value.sessionTicket, req.user.playFabId, value);
+        const pfInv = await getPlayFabInventory(entityData);
+        const pfItems = inventoryItems(pfInv?.Items, value.includeReceipt, "PlayFab");
+        playfab = {entity: entityData.Entity, itemsCount: pfItems.length, items: pfItems, continuationToken: pfInv.ContinuationToken || null};
 
-        if (!entityData?.EntityToken || !entityData?.Entity?.Id || !entityData?.Entity?.Type) {
-            throw badGateway("PlayFab returned an incomplete entity response");
-        }
-        const pfInv = await getPlayFabInventory(entityData.EntityToken, entityData.Entity.Id, entityData.Entity.Type, "default", 50);
-        if (!Array.isArray(pfInv?.Items)) throw badGateway("PlayFab returned an incomplete inventory response");
-        const pfItemsRaw = pfInv.Items;
-        const pfItems = value.includeReceipt ? pfItemsRaw : pfItemsRaw.map(it => {
-            const {Receipt, receipt, ...rest} = it;
-            return rest;
-        });
-        playfab = {entity: entityData.Entity, itemsCount: pfItemsRaw.length, items: pfItems};
-
-        const counts = {};
-        for (const it of pfItemsRaw) {
-            const rec = it.Receipt;
-            if (typeof rec !== "string") continue;
-            const decoded = jwtLib.decode(rec);
-            const ents = decoded?.Receipt?.Entitlements;
-            if (Array.isArray(ents)) {
-                for (const e of ents) {
-                    const cid = e.CreatorId;
-                    if (!cid) continue;
-                    counts[cid] = (counts[cid] || 0) + 1;
-                }
-            }
-        }
-        topCreators = Object.entries(counts)
-            .map(([creatorId, count]) => ({creatorId, count}))
-            .sort((a, b) => b.count - a.count)
-            .slice(0, 5);
+        hasMoreItems = Boolean(pfInv.ContinuationToken);
+        topCreators = getTopCreators(pfInv.Items).top;
 
         if (!mcToken) {
             mcToken = await getMCToken(value.sessionTicket);
@@ -206,28 +236,29 @@ router.post("/overview", jwtMiddleware, asyncHandler(async (req, res) => {
     }
 
     if (mcToken) {
-        mcInventory = await getMCInventory(mcToken, value.includeReceipt);
-        if (!Array.isArray(mcInventory)) throw badGateway("Minecraft returned an incomplete inventory response");
-        if (!value.includeReceipt) {
-            mcInventory = mcInventory.map(e => {
-                const {Receipt, receipt, ...rest} = e;
-                return rest;
-            });
+        const entitlements = await getMCInventory(mcToken, value.includeReceipt);
+        mcInventory = inventoryItems(entitlements, value.includeReceipt, "Minecraft");
+        if (hasMoreItems || !topCreators.length) {
+            const {top} = getTopCreators(entitlements);
+            if (top.length) topCreators = top;
         }
     }
 
+    const activity = await getProfileActivity(value, mcToken, entityData, responseSignal(res));
     res.json({
         user: {xuid, gamertag},
         profile,
         stats: {aggregated, raw: statsRaw},
-        playfab,
+        playfab: playfab && {...playfab, ...activity.playfab},
         minecraft: {
             requested: Boolean(mcToken || value.sessionTicket),
             mcToken: Boolean(mcToken),
             entitlementsCount: mcInventory?.length || 0,
-            entitlements: mcInventory || []
+            entitlements: mcInventory || [],
+            ...activity.minecraft
         },
-        topCreators
+        topCreators,
+        errors: activity.errors
     });
 }));
 

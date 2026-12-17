@@ -42,13 +42,13 @@ export function jwtMiddleware(req, res, next) {
     if (!decoded) return next(unauthorized("Invalid or expired JWT"));
     try {
         assertTokenBinding(decoded, "xboxlive", req.headers["x-xbl-token"] || req.headers["xbl-token"]);
-        // Minecraft tokens refresh independently via a PlayFab-session-bound endpoint.
         assertTokenBinding(decoded, "redeem", req.headers["x-redeem-token"]);
         assertTokenBinding(decoded, "playfab", req.body?.playfabToken);
         assertTokenBinding(decoded, "sessionTicket", req.body?.sessionTicket || req.body?.SessionTicket);
     } catch (error) {
         return next(error);
     }
+    res.setHeader("Cache-Control", "no-store");
     req.user = decoded;
     next();
 }

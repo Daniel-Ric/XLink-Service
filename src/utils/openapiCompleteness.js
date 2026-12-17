@@ -1,5 +1,4 @@
 const operations = [
-    ["post", "/messaging/session/start", "Messaging", "Start messaging session (alias)", 200],
     ["post", "/mpsd/activities", "MPSD", "Query multiplayer activities", 200],
     ["post", "/mpsd/join", "MPSD", "Join a multiplayer session", 200],
     ["get", "/mpsd/sessions", "MPSD", "List cached sessions owned by the authenticated user", 200],
@@ -51,23 +50,128 @@ function pathParameters(operationPath) {
 
 const xboxHeader = {in: "header", name: "x-xbl-token", required: true, schema: {type: "string"}, description: "Xbox XSTS authorization token bound to the bearer session."};
 const requestContracts = {
-    "POST /mpsd/activities": {required: ["scid"], properties: {scid: {type: "string", format: "uuid"}, xuids: {type: "array", maxItems: 100, items: {type: "string"}}, socialGroup: {type: "string", enum: ["people", "favorites"]}}},
-    "POST /mpsd/join": {required: ["handleId"], properties: {handleId: {type: "string", format: "uuid"}, connectionId: {type: "string", format: "uuid"}, subscriptionId: {type: "string", format: "uuid"}}},
-    "POST /mpsd/sessions": {required: ["scid", "templateName"], properties: {scid: {type: "string", format: "uuid"}, templateName: {type: "string", minLength: 1}, name: {type: "string"}, writeActivity: {type: "boolean"}}},
-    "POST /mpsd/sessions/{scid}/{templateName}/{name}/invite": {required: ["xuid", "titleId"], properties: {xuid: {type: "string"}, titleId: {type: "string"}, contextString: {type: "string"}, context: {type: "string"}}},
+    "POST /mpsd/activities": {
+        required: ["scid"],
+        properties: {
+            scid: {type: "string", format: "uuid"},
+            xuids: {
+                type: "array", maxItems: 100, description: "A nonempty list takes precedence over socialGroup.",
+                items: {type: "string", pattern: "^[1-9][0-9]{0,19}$", description: "Positive unsigned 64-bit Xbox user ID."}
+            },
+            socialGroup: {type: "string", enum: ["people", "favorites"], default: "people"},
+            include: {type: "string", pattern: "^[a-zA-Z]+(,[a-zA-Z]+)*$", default: "relatedInfo,customProperties"},
+            proofKeyJwk: {type: "object", writeOnly: true}
+        }
+    },
+    "POST /mpsd/join": {
+        required: ["handleId"],
+        properties: {
+            handleId: {type: "string", format: "uuid"}, connectionId: {type: "string", format: "uuid"},
+            subscriptionId: {type: "string", format: "uuid"}, customMemberProperties: {}, customMemberConstants: {},
+            proofKeyJwk: {type: "object", writeOnly: true}
+        }
+    },
+    "POST /mpsd/sessions": {
+        required: ["scid", "templateName"],
+        properties: {
+            scid: {type: "string", format: "uuid"}, templateName: {type: "string", minLength: 1}, name: {type: "string"},
+            customProperties: {}, customConstants: {}, customMemberProperties: {}, customMemberConstants: {},
+            joinRestriction: {type: "string", default: "followed"}, readRestriction: {type: "string", default: "followed"},
+            connectionId: {type: "string", format: "uuid"}, subscriptionId: {type: "string", format: "uuid"},
+            writeActivity: {type: "boolean", default: true}, proofKeyJwk: {type: "object", writeOnly: true}
+        }
+    },
+    "POST /mpsd/sessions/{scid}/{templateName}/{name}/invite": {
+        required: ["xuid", "titleId"],
+        properties: {
+            xuid: {type: "string", pattern: "^[1-9][0-9]{0,19}$", description: "Positive unsigned 64-bit Xbox user ID."},
+            titleId: {type: "string", pattern: "^[1-9][0-9]{0,9}$", description: "Positive unsigned 32-bit title ID."},
+            contextString: {type: "string"}, context: {type: "string", maxLength: 256, description: "At most 256 characters after URI encoding."},
+            proofKeyJwk: {type: "object", writeOnly: true}
+        }
+    },
     "PATCH /mpsd/sessions/{scid}/{templateName}/{name}/properties": {required: ["customProperties"], properties: {customProperties: {}}},
     "PATCH /mpsd/sessions/{scid}/{templateName}/{name}/members/{label}/properties": {required: ["customProperties"], properties: {customProperties: {}}},
-    "POST /people/batch": {required: ["xuids"], properties: {xuids: {type: "array", minItems: 1, maxItems: 100, items: {type: "string"}}}},
-    "POST /presence/title": {required: ["titleId"], properties: {titleId: {type: "string"}, state: {type: "string"}, activity: {type: "object"}}},
-    "POST /rta/connect": {properties: {}},
-    "POST /rta/{id}/subscribe": {required: ["resourceUri"], properties: {resourceUri: {type: "string", format: "uri", maxLength: 2048}}},
-    "POST /rta/{id}/unsubscribe": {required: ["subscriptionId"], properties: {subscriptionId: {type: "integer", minimum: 0}}},
-    "POST /xsapi/device-token": {properties: {proofKeyJwk: {type: "object"}, deviceId: {type: "string", format: "uuid"}}},
-    "POST /xsapi/session": {required: ["msAccessToken"], properties: {msAccessToken: {type: "string"}, proofKeyJwk: {type: "object"}, deviceToken: {type: "object"}}},
-    "POST /xsapi/xsts": {required: ["proofKeyJwk", "relyingParty"], properties: {proofKeyJwk: {type: "object"}, relyingParty: {type: "string", format: "uri"}, deviceToken: {type: "object"}}},
-    "POST /xsapi/nsal/resolve": {required: ["url"], properties: {url: {type: "string", format: "uri"}, method: {type: "string"}, titleData: {}}},
-    "POST /xsapi/signature": {required: ["method", "url", "proofKeyJwk"], properties: {method: {type: "string"}, url: {type: "string", format: "uri"}, headers: {type: "object"}, body: {}, proofKeyJwk: {type: "object"}, policy: {type: "object"}}},
-    "POST /xsapi/request": {required: ["method", "url"], properties: {method: {type: "string"}, url: {type: "string", format: "uri"}, headers: {type: "object"}, body: {}, sign: {type: "boolean"}, proofKeyJwk: {type: "object"}}}
+    "POST /people/batch": {
+        required: ["xuids"], additionalProperties: false,
+        properties: {
+            xuids: {
+                type: "array", minItems: 1, maxItems: 100, uniqueItems: true,
+                items: {type: "string", pattern: "^[1-9][0-9]{0,19}$", description: "Positive unsigned 64-bit Xbox user ID."}
+            }
+        }
+    },
+    "POST /presence/title": {
+        anyOf: ["id", "titleId", "state", "placement", "activity"].map(key => ({required: [key]})),
+        not: {required: ["id", "titleId"]},
+        properties: {
+            id: {type: "integer", minimum: 1, maximum: 4294967295},
+            titleId: {type: "string", pattern: "^[1-9][0-9]{0,9}$", description: "Decimal alias for id. Supply only one."},
+            state: {type: "string", enum: ["active", "inactive", "Active", "Inactive"], default: "active"},
+            placement: {type: "string", enum: ["full", "snapped", "fill", "background"]},
+            activity: {type: "object"},
+            proofKeyJwk: {type: "object", writeOnly: true}
+        }
+    },
+    "POST /rta/connect": {properties: {proofKeyJwk: {type: "object", writeOnly: true}}},
+    "POST /rta/{id}/subscribe": {required: ["resourceUri"], properties: {resourceUri: {type: "string", format: "uri", pattern: "^https://", maxLength: 2048}}},
+    "POST /rta/{id}/unsubscribe": {required: ["subscriptionId"], properties: {subscriptionId: {type: "integer", minimum: 0, maximum: 4294967295}}},
+    "POST /xsapi/device-token": {
+        properties: {
+            proofKeyJwk: {type: "object", writeOnly: true}, deviceId: {type: "string"}, deviceType: {type: "string"},
+            deviceVersion: {type: "string"}, userAgent: {type: "string"}, clientId: {type: "string"},
+            titleId: {oneOf: [{type: "number"}, {type: "string"}]}, sandbox: {type: "string"}
+        }
+    },
+    "POST /xsapi/session": {
+        required: ["msAccessToken"],
+        properties: {
+            msAccessToken: {type: "string", writeOnly: true}, proofKeyJwk: {type: "object", writeOnly: true}, deviceToken: {type: "object", writeOnly: true},
+            xstsRelyingParties: {type: "array", maxItems: 16, uniqueItems: true, items: {type: "string", format: "uri", maxLength: 512}},
+            deviceType: {type: "string"}, deviceVersion: {type: "string"}, userAgent: {type: "string"},
+            clientId: {type: "string"}, titleId: {oneOf: [{type: "number"}, {type: "string"}]}, sandbox: {type: "string"}
+        }
+    },
+    "POST /xsapi/xsts": {
+        required: ["proofKeyJwk", "relyingParty"],
+        anyOf: [{required: ["deviceToken"]}, {required: ["titleToken"]}, {required: ["userToken"]}],
+        properties: {
+            proofKeyJwk: {type: "object", writeOnly: true}, relyingParty: {type: "string"},
+            deviceToken: {type: "object", writeOnly: true}, titleToken: {type: "object", writeOnly: true}, userToken: {type: "object", writeOnly: true},
+            optionalDisplayClaims: {type: "array", maxItems: 32, uniqueItems: true, items: {type: "string", maxLength: 128}},
+            deviceType: {type: "string"}, deviceVersion: {type: "string"}, userAgent: {type: "string"},
+            clientId: {type: "string"}, titleId: {oneOf: [{type: "number"}, {type: "string"}]}, sandbox: {type: "string"}
+        }
+    },
+    "POST /xsapi/nsal/resolve": {
+        required: ["url"],
+        properties: {
+            url: {type: "string", format: "uri"}, proofKeyJwk: {type: "object", writeOnly: true}, xboxliveToken: {type: "string", writeOnly: true},
+            titleIds: {type: "array", maxItems: 16, uniqueItems: true, items: {type: "string", maxLength: 64}},
+            titleData: {
+                description: "Each title must have an EndPoints array and may include a SignaturePolicies array.",
+                oneOf: [{type: "object", required: ["EndPoints"]}, {type: "array", items: {type: "object", required: ["EndPoints"]}}]
+            }
+        }
+    },
+    "POST /xsapi/signature": {
+        required: ["url", "proofKeyJwk"],
+        properties: {
+            method: {type: "string", default: "GET"}, url: {type: "string", format: "uri"}, authorization: {type: "string", writeOnly: true},
+            headers: {type: "object"}, body: {}, proofKeyJwk: {type: "object", writeOnly: true}, policy: {type: "object"}
+        }
+    },
+    "POST /xsapi/request": {
+        required: ["url"],
+        properties: {
+            method: {type: "string", enum: ["GET", "POST", "PUT", "PATCH", "DELETE"], default: "GET"},
+            url: {type: "string", format: "uri", pattern: "^https://"}, headers: {type: "object"}, body: {},
+            sign: {type: "boolean", default: true}, proofKeyJwk: {type: "object", writeOnly: true},
+            contractVersion: {oneOf: [{type: "number"}, {type: "string"}]}, relyingParty: {type: "string"},
+            deviceToken: {type: "object", writeOnly: true}, titleToken: {type: "object", writeOnly: true}, userToken: {type: "object", writeOnly: true},
+            authorizationToken: {oneOf: [{type: "string"}, {type: "object"}], writeOnly: true}, xstsTokens: {type: "object", writeOnly: true}
+        }
+    }
 };
 
 function responseSchema(tag) {
@@ -81,7 +185,7 @@ export function addMissingOpenApiOperations(spec) {
         if (spec.paths[operationPath][method]) continue;
         const key = `${method.toUpperCase()} ${operationPath}`;
         const parameters = pathParameters(operationPath);
-        const needsXbox = (operationPath.startsWith("/mpsd/") && operationPath !== "/mpsd/sessions") ||
+        const needsXbox = (operationPath.startsWith("/mpsd/") && key !== "GET /mpsd/sessions") ||
             operationPath.startsWith("/people/") || operationPath.startsWith("/presence/") || operationPath === "/rta/connect";
         if (needsXbox) parameters.push(xboxHeader);
         const contract = requestContracts[key];
@@ -93,7 +197,7 @@ export function addMissingOpenApiOperations(spec) {
             ...(parameters.length ? {parameters} : {}),
             ...(acceptsBody ? {
                 requestBody: {
-                    required: Boolean(contract?.required?.length),
+                    required: Boolean(contract?.required?.length || contract?.anyOf?.length),
                     content: {"application/json": {schema: {type: "object", additionalProperties: true, ...(contract || {})}}}
                 }
             } : {}),
@@ -111,15 +215,21 @@ export function addMissingOpenApiOperations(spec) {
             }
         };
     }
+    spec.paths["/auth/device"].get.security = [];
+    spec.paths["/auth/callback"].post.security = [];
+    spec.paths["/auth/refresh"].post.security = [];
+    spec.paths["/mpsd/sessions"].post.responses[204] = {description: "No session document was created. No activity was published."};
+    const achievements = spec.paths["/achievements/me"].get;
+    achievements.description = "Read a page of achievements. Preserve filters when requesting the next page.";
+    achievements.parameters.find(p => p.name === "titleId").description = "One or more comma-separated decimal title IDs.";
+    achievements.parameters.push({name: "continuationToken", in: "query", schema: {type: "string", maxLength: 65536}});
+    spec.paths["/achievements/summary"].get.description = "Aggregate progress for one Xbox title across all returned pages.";
+    const presence = spec.paths["/presence/batch"].post.requestBody.content["application/json"].schema;
+    Object.assign(presence.properties.xuids, {minItems: 1, maxItems: 1100, uniqueItems: true});
     const refresh = spec.paths?.["/minecraft/token/refresh"]?.post?.requestBody?.content?.["application/json"]?.schema;
     if (refresh?.properties) {
         refresh.properties.deviceId = {type: "string", pattern: "^[A-Fa-f0-9]{32}$"};
         refresh.properties.ageRange = {type: "string", enum: ["Unknown", "Child", "Teen", "Adult"], description: "Actual account age group"};
-    }
-    const messagingStart = spec.paths?.["/messaging/inbox/start"]?.post;
-    if (messagingStart) {
-        spec.paths["/messaging/session/start"].post = structuredClone(messagingStart);
-        spec.paths["/messaging/session/start"].post.summary = "Start messaging session (alias)";
     }
     return spec;
 }

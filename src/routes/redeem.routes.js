@@ -29,6 +29,7 @@ const receiptBody = Joi.object({
         active: Joi.boolean().required(),
         correlationId: Joi.string().uuid().required(),
         passSubscription: Joi.boolean().required(),
+        renewal: Joi.boolean().optional(),
         platformPurchaseId: Joi.string().trim().max(128).required(),
         productSku: Joi.string().trim().max(256).required(),
         purchasePath: Joi.number().integer().required(),

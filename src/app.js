@@ -102,7 +102,7 @@ app.use((req, res, next) => {
 
     res.on("finish", () => {
         const originalPath = String(req.originalUrl || "").split("?")[0];
-        const url = originalPath === "/auth/browser/callback" ? originalPath : req.url || "/";
+        const url = originalPath || "/";
         if (mutePaths.some(p => url === p || url.startsWith(p + "/"))) return;
         const ms = Number((process.hrtime.bigint() - start) / 1000000n);
 
@@ -131,8 +131,11 @@ const corsOptions = {
         "Authorization",
         "X-Requested-With",
         "x-xbl-token",
+        "x-xbl-user-token",
         "xbl-token",
         "x-mc-token",
+        "x-mc-session-id",
+        "session-id",
         "x-entity-token",
         "x-redeem-token",
         "x-xsapi-proof-key",
@@ -141,13 +144,17 @@ const corsOptions = {
         "x-request-id",
         "x-correlation-id"
     ],
-    exposedHeaders: ["X-Request-Id", "InventoryETag", "X-UserLists-Version", "X-Heartbeat-After"]
+    exposedHeaders: ["X-Request-Id", "Session-Id", "InventoryETag", "X-UserLists-Version", "X-Heartbeat-After"]
 };
 
 app.use(cors(corsOptions));
 
 app.use(helmet({contentSecurityPolicy: false, crossOriginResourcePolicy: {policy: "cross-origin"}}));
 app.use(express.json({limit: "1mb"}));
+app.use((req, _res, next) => {
+    if (req.body === undefined && ["POST", "PUT", "PATCH"].includes(req.method)) req.body = {};
+    next();
+});
 app.use(compression());
 app.use(rateLimit({windowMs: 60000, max: 600, standardHeaders: true, legacyHeaders: false}));
 

@@ -71,22 +71,26 @@ export async function exchangeMicrosoftTokenBundle(tokenData, clientId, titleId,
     const playFabLogin = await dependencies.loginWithXbox(playfabToken, titleId);
     const SessionTicket = requiredString(playFabLogin?.SessionTicket, "PlayFab SessionTicket");
     const PlayFabId = requiredString(playFabLogin?.PlayFabId, "PlayFabId");
-    const mcToken = requiredString(await dependencies.getMCToken(SessionTicket), "Minecraft token");
-    const entityData = await dependencies.getEntityToken(SessionTicket);
+    const ageGroup = xboxUserInfo.agg ?? xboxTokenInfo.DisplayClaims?.xai?.agg;
+    const ageRange = ["Child", "Teen", "Adult"].includes(ageGroup) ? ageGroup : "Unknown";
+    const mcToken = requiredString(await dependencies.getMCToken(SessionTicket, {ageRange}), "Minecraft token");
+    const entityData = await dependencies.getEntityToken(SessionTicket, undefined, titleId);
     requiredString(entityData?.EntityToken, "PlayFab entity token");
     futureTimestamp(entityData?.TokenExpiration, "PlayFab entity token expiration");
     const masterEntityData = PlayFabId ? await dependencies.getEntityToken(SessionTicket, {
         Type: "master_player_account",
         Id: PlayFabId
-    }) : null;
+    }, titleId) : null;
     requiredString(masterEntityData?.EntityToken, "PlayFab master entity token");
     futureTimestamp(masterEntityData?.TokenExpiration, "PlayFab master entity token expiration");
     const jwtToken = dependencies.signJwt({
         xuid: xid,
         gamertag: gtg,
         uhs,
+        playFabId: PlayFabId,
         redeemRelyingParty,
         tokenBindings: buildTokenBindings({
+            xblUser: xblToken,
             xboxlive: xboxliveToken,
             playfab: playfabToken,
             redeem: redeemToken,
