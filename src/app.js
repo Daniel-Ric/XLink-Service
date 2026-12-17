@@ -133,6 +133,8 @@ const corsOptions = {
         "x-xbl-token",
         "xbl-token",
         "x-mc-token",
+        "x-mc-session-id",
+        "session-id",
         "x-entity-token",
         "x-redeem-token",
         "x-xsapi-proof-key",
@@ -141,7 +143,7 @@ const corsOptions = {
         "x-request-id",
         "x-correlation-id"
     ],
-    exposedHeaders: ["X-Request-Id", "InventoryETag", "X-UserLists-Version", "X-Heartbeat-After"]
+    exposedHeaders: ["X-Request-Id", "Session-Id", "InventoryETag", "X-UserLists-Version", "X-Heartbeat-After"]
 };
 
 app.use(cors(corsOptions));

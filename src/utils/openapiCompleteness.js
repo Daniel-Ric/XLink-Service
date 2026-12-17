@@ -1,5 +1,4 @@
 const operations = [
-    ["post", "/messaging/session/start", "Messaging", "Start messaging session (alias)", 200],
     ["post", "/mpsd/activities", "MPSD", "Query multiplayer activities", 200],
     ["post", "/mpsd/join", "MPSD", "Join a multiplayer session", 200],
     ["get", "/mpsd/sessions", "MPSD", "List cached sessions owned by the authenticated user", 200],
@@ -118,11 +117,6 @@ export function addMissingOpenApiOperations(spec) {
     if (refresh?.properties) {
         refresh.properties.deviceId = {type: "string", pattern: "^[A-Fa-f0-9]{32}$"};
         refresh.properties.ageRange = {type: "string", enum: ["Unknown", "Child", "Teen", "Adult"], description: "Actual account age group"};
-    }
-    const messagingStart = spec.paths?.["/messaging/inbox/start"]?.post;
-    if (messagingStart) {
-        spec.paths["/messaging/session/start"].post = structuredClone(messagingStart);
-        spec.paths["/messaging/session/start"].post.summary = "Start messaging session (alias)";
     }
     return spec;
 }

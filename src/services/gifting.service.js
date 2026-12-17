@@ -172,7 +172,7 @@ export async function sendGift(tokens, options) {
 }
 
 export async function refreshGiftInbox({mcToken}, options) {
-    const {payload, sessionId} = buildMarketplaceMessagingPayload(options);
+    const {payload, sessionId} = buildMarketplaceMessagingPayload(options, true);
     const response = await request(`${MESSAGING_BASE}/session/refresh`, {
         Authorization: mcToken,
         "session-id": sessionId,

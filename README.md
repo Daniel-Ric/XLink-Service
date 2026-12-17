@@ -372,10 +372,25 @@ curl -X POST http://localhost:3000/debug/decode-token   -H "Authorization: Beare
 | POST   | `/wishlist/item`                   | Add/remove Marketplace wishlist item                  | `x-mc-token` |
 | POST   | `/messaging/inbox/start`           | Marketplace inbox session (start/resume)              | `x-mc-token` |
 | POST   | `/messaging/session/start`         | Alias of inbox start                                  | `x-mc-token` |
-| POST   | `/messaging/inbox/event`           | Mark seen/delete message events                       | `x-mc-token` |
+| POST   | `/messaging/inbox/event`           | Single-message events and event batches       | `x-mc-token` |
 | POST   | `/minecraft/token`                 | Issue Minecraft token and matching JWT from SessionTicket | —            |
 | POST   | `/minecraft/token/refresh`         | Rotate SessionTicket + Minecraft token + bound API JWT | —            |
 | GET    | `/minecraft/report/counter`        | Report warning threshold status                      | `x-mc-token` |
+
+### Minecraft Inbox
+
+All paths below are POST requests relative to `/messaging/inbox`.
+
+| Path | Input and behavior |
+|------|--------------------|
+| `/start` | Start a session or supply `previousSessionId` and the previous global `continuationToken`. The alias `/messaging/session/start` remains available. |
+| `/event` | Send a single event or a nonempty `events` array. Use the event rules below. |
+
+Session routes preserve the original Minecraft envelope. Use `result.id` for the body session ID and send the returned `Session-Id` header as `Session-Id` or `x-mc-session-id`.
+
+The low-level event route preserves direct single-message deletes for existing integrations. Confirm the selected message in your UI before submitting a delete event.
+
+In `/event`, `Impression`, `ControlImpression`, `Dismiss`, `Delete`, `Click` and `Submit` require `instanceId` and `reportId`. Clicks also require `buttonId` and submissions require `sentimentSubmittedOption`. xLink supplies a UTC timestamp if omitted. Include a time zone with explicit `eventDateTime` values.
 
 **Subscriptions and report status** require a bearer JWT and its matching `x-mc-token`. The subscription route reads `/api/v1.0/subscriptions/client/state` from Minecraft Entitlements. Each entry in `products` has the upstream product key in `type`, a readable `name` that falls back to the key, and separate `active` and `expired` lists. A missing list is `null`. An empty list means the service returned no entries for that status. The service may omit older subscriptions.
 

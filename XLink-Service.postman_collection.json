@@ -251,6 +251,24 @@
       "value": "",
       "type": "string",
       "description": "Marketplace item UUID for the requested change"
+    },
+    {
+      "key": "inbox_instance_id",
+      "value": "",
+      "type": "string",
+      "description": "Instance ID returned for the message"
+    },
+    {
+      "key": "inbox_report_id",
+      "value": "",
+      "type": "string",
+      "description": "Report ID returned for the same message"
+    },
+    {
+      "key": "inbox_session_id",
+      "value": "",
+      "type": "string",
+      "description": "Optional messaging Session-Id. Enable the corresponding header when resuming a session."
     }
   ],
   "item": [
@@ -2234,159 +2252,6 @@
               ]
             },
             "description": "Separate test title e9d1. For the Minecraft inventory use POST /inventory/playfab."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Returns a documented API response', function () { pm.expect(pm.response.code).to.not.equal(404); });",
-                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "POST /messaging/inbox/event",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json",
-                "type": "text"
-              },
-              {
-                "key": "x-mc-token",
-                "value": "{{x_mc_token}}",
-                "type": "text"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/messaging/inbox/event",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "messaging",
-                "inbox",
-                "event"
-              ]
-            },
-            "description": "Generated coverage request for POST /messaging/inbox/event. Review the endpoint-specific variables before execution."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Returns a documented API response', function () { pm.expect(pm.response.code).to.not.equal(404); });",
-                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "POST /messaging/inbox/start",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json",
-                "type": "text"
-              },
-              {
-                "key": "x-mc-token",
-                "value": "{{x_mc_token}}",
-                "type": "text"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/messaging/inbox/start",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "messaging",
-                "inbox",
-                "start"
-              ]
-            },
-            "description": "Generated coverage request for POST /messaging/inbox/start. Review the endpoint-specific variables before execution."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Returns a documented API response', function () { pm.expect(pm.response.code).to.not.equal(404); });",
-                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "POST /messaging/session/start",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json",
-                "type": "text"
-              },
-              {
-                "key": "x-mc-token",
-                "value": "{{x_mc_token}}",
-                "type": "text"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/messaging/session/start",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "messaging",
-                "session",
-                "start"
-              ]
-            },
-            "description": "Generated coverage request for POST /messaging/session/start. Review the endpoint-specific variables before execution."
           },
           "event": [
             {
@@ -4812,6 +4677,210 @@
               "raw": "{\n  \"giftId\": \"{{gift_id}}\"\n}"
             }
           }
+        }
+      ]
+    },
+    {
+      "name": "20) Minecraft Inbox",
+      "description": "Use the bearer JWT from the same login. Minecraft messages use x-mc-token. Browse first, then copy the required IDs into collection variables. For raw messaging calls, enable one session header to resume a session. x-mc-session-id takes precedence over Session-Id.",
+      "item": [
+        {
+          "name": "POST /messaging/inbox/start",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-session-id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "Session-Id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/inbox/start",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "inbox",
+                "start"
+              ]
+            },
+            "description": "Start a Minecraft messaging session. Optional fields are sessionId, previousSessionId, continuationToken and sessionContext."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Returns a documented API response', function () { pm.expect(pm.response.code).to.not.equal(404); });",
+                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /messaging/session/start",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-session-id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "Session-Id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/session/start",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "session",
+                "start"
+              ]
+            },
+            "description": "Alias of POST /messaging/inbox/start. Optional fields are sessionId, previousSessionId, continuationToken and sessionContext."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Returns a documented API response', function () { pm.expect(pm.response.code).to.not.equal(404); });",
+                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /messaging/inbox/event",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-session-id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "Session-Id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventType\": \"Impression\",\n  \"instanceId\": \"{{inbox_instance_id}}\",\n  \"reportId\": \"{{inbox_report_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/inbox/event",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "inbox",
+                "event"
+              ]
+            },
+            "description": "Send one event or an events array. Impression, ControlImpression, Dismiss and Delete require instanceId and reportId from the same message. Click also needs buttonId and Submit needs sentimentSubmittedOption."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Returns a documented API response', function () { pm.expect(pm.response.code).to.not.equal(404); });",
+                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
         }
       ]
     }

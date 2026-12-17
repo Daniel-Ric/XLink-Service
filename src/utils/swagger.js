@@ -2,6 +2,7 @@ import swaggerJSDoc from "swagger-jsdoc";
 import {env} from "../config/env.js";
 import {addMissingOpenApiOperations} from "./openapiCompleteness.js";
 import {giftingPaths} from "./giftingOpenApi.js";
+import {messagingPaths} from "./messagingOpenApi.js";
 import {applyInventoryContracts, profileActivityPaths, profileOverviewRequest} from "./profileActivityOpenApi.js";
 
 const serverUrl = env.SWAGGER_SERVER_URL || `http://localhost:${env.PORT}`;
@@ -40,7 +41,7 @@ const options = {
         }, {
             name: "Minecraft", description: "Minecraft multiplayer token helper and Marketplace-related features."
         }, {
-            name: "Messaging", description: "Marketplace inbox and messaging sessions."
+            name: "Messaging", description: "Minecraft inbox, message actions and sessions."
         }, {
             name: "Gifting", description: "Minecraft Marketplace gift checks, purchases and receiving."
         }, {
@@ -178,6 +179,7 @@ const options = {
             }
         }, security: [{BearerAuth: []}], paths: {
             ...giftingPaths,
+            ...messagingPaths,
             ...profileActivityPaths,
             "/auth/browser": {
                 get: {

@@ -2,7 +2,7 @@ import {randomUUID} from "crypto";
 import jwtLib from "jsonwebtoken";
 
 import {env} from "../config/env.js";
-import {HttpError, badGateway, badRequest, conflict, forbidden, internal, tooManyRequests, unauthorized} from "../utils/httpError.js";
+import {HttpError, badGateway, badRequest, conflict, forbidden, tooManyRequests, unauthorized} from "../utils/httpError.js";
 import {createHttp} from "../utils/http.js";
 import {parseSubscriptionState} from "../utils/subscriptions.js";
 
@@ -308,129 +308,127 @@ export async function updateMCWishlist(mcToken, body = {}) {
     return {ok: true, ...extractMarketplaceVersions(res, true), data: res.data};
 }
 
-export function buildMarketplaceMessagingPayload(options = {}) {
-    const sessionId = options.sessionId || randomUUID();
-    const sessionContext = typeof options.sessionContext === "string" ? options.sessionContext : "";
-    const payload = {sessionId, sessionContext};
+function validSessionId(value) {
+    return typeof value === "string" && /^[\x21-\x7e]{1,256}$/.test(value);
+}
 
-    if (options.previousSessionId) payload.previousSessionId = options.previousSessionId;
-    if (options.continuationToken) payload.continuationToken = options.continuationToken;
+function messagingSessionId(options) {
+    const id = options.sessionId || options.sessionHeaderId || randomUUID();
+    if (!validSessionId(id) || (options.sessionHeaderId && !validSessionId(options.sessionHeaderId))) {
+        throw badRequest("Invalid messaging session ID");
+    }
+    return id;
+}
 
+export function buildMarketplaceMessagingPayload(options = {}, refresh = false) {
+    const sessionId = messagingSessionId(options);
+    const payload = {sessionId, continuationToken: options.continuationToken ?? ""};
+    if (!refresh) payload.previousSessionId = options.previousSessionId ?? "";
+    if (options.sessionContext) payload.sessionContext = options.sessionContext;
     return {payload, sessionId};
 }
 
-export async function startMarketplaceMessagingSession(mcToken, options = {}) {
-    if (!mcToken) throw badRequest("mcToken missing");
-    try {
-        const {payload, sessionId} = buildMarketplaceMessagingPayload(options);
-        const sessionHeaderId = options.sessionHeaderId || sessionId;
-        const url = `${MESSAGING_BASE}/session/start`;
-        const res = await http.post(url, payload, {
-            headers: {
-                Authorization: mcToken,
-                Accept: "application/json",
-                "accept-language": env.ACCEPT_LANGUAGE,
-                "content-type": "application/json",
-                "session-id": sessionHeaderId
-            }
-        });
-
-        return {
-            data: res.data,
-            headers: res.headers,
-            sessionId,
-            sessionHeaderId
-        };
-    } catch (err) {
-        const status = err.response?.status;
-        const detail = err.response?.data || err.message || err;
-        if (status === 401) {
-            throw unauthorized("Failed to start marketplace messaging session", detail);
-        }
-        if (status === 403) {
-            throw forbidden("Failed to start marketplace messaging session", detail);
-        }
-        if (status && status >= 400 && status < 500) {
-            throw unauthorized("Failed to start marketplace messaging session", detail);
-        }
-        throw internal("Failed to start marketplace messaging session", detail);
-    }
+function isRecord(value) {
+    return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-export function buildMarketplaceMessageEventsPayload(options = {}) {
-    const sessionId = options.sessionId || randomUUID();
-    const sessionContext = typeof options.sessionContext === "string" ? options.sessionContext : "";
-    const payload = {SessionId: sessionId, SessionContext: sessionContext};
+export function inboxMessageKey(message) {
+    if (message.id || message.instanceId) return JSON.stringify([message.id ?? "", message.instanceId ?? ""]);
+    return message.giftId ? "gift:" + message.giftId : null;
+}
 
-    if (options.continuationToken) payload.continuationToken = options.continuationToken;
+export function marketplaceInboxMessages(result) {
+    if (!isRecord(result) || (result.inboxSummary != null && !isRecord(result.inboxSummary))) {
+        throw badGateway("Invalid marketplace inbox");
+    }
+    const settings = result.inboxSettings;
+    if (settings != null && (!isRecord(settings) ||
+        [settings.showInvitationBadges, settings.showMessageBadges].some(value => value != null && typeof value !== "boolean"))) {
+        throw badGateway("Invalid inbox settings");
+    }
+    const categories = result.inboxSummary?.categories ?? [];
+    if (!Array.isArray(categories) || !categories.every(isRecord)) throw badGateway("Invalid inbox categories");
 
-    const events = Array.isArray(options.events) ? options.events : null;
-    if (events && events.length > 0) {
-        payload.events = events.map(event => {
-            const eventPayload = {
-                eventType: event.eventType,
-                instanceId: event.instanceId,
-                reportId: event.reportId,
-                sessionId: event.sessionId || sessionId
-            };
-            if (event.eventDateTime) eventPayload.eventDateTime = event.eventDateTime;
-            return eventPayload;
-        });
-        return {payload, sessionId};
+    const messages = [];
+    const seen = new Set();
+    function collect(items, category) {
+        if (items == null) return;
+        if (!Array.isArray(items) || !items.every(isRecord)) throw badGateway("Invalid inbox messages");
+        for (const item of items) {
+            const key = inboxMessageKey(item);
+            if (key && seen.has(key)) continue;
+            if (key) seen.add(key);
+            messages.push(category && !item.inboxCategory ? {...item, inboxCategory: category} : item);
+        }
     }
 
-    if (!options.eventType || !options.instanceId || !options.reportId) {
-        throw badRequest("Missing messaging event data");
+    for (const category of categories) {
+        const canDelete = category.categoryInfo?.canDeleteMessages;
+        if (canDelete != null && typeof canDelete !== "boolean") throw badGateway("Invalid inbox deletion flag");
+        collect(category.messages, category.categoryInfo?.type || category.category);
     }
+    collect(result.messages);
+    collect(result.inbox?.messages);
+    collect(result.messageList);
+    return messages;
+}
 
-    const eventPayload = {
-        eventType: options.eventType,
-        instanceId: options.instanceId,
-        reportId: options.reportId,
-        sessionId
+async function marketplaceMessage(mcToken, path, {payload, sessionId}, headerId, message) {
+    if (!mcToken) throw badRequest("mcToken missing");
+    const headers = {
+        Authorization: mcToken,
+        "accept-language": env.ACCEPT_LANGUAGE,
+        "session-id": headerId || sessionId
     };
-    if (options.eventDateTime) eventPayload.eventDateTime = options.eventDateTime;
+    const res = await requestMarketplace(`${MESSAGING_BASE}/${path}`, payload, headers, message);
+    const result = res.data?.result;
+    if (path !== "messages/event") {
+        marketplaceInboxMessages(result);
+        if (path.startsWith("session/") && result.id != null && result.id !== "" && !validSessionId(result.id)) {
+            throw badGateway("Invalid messaging session ID");
+        }
+    }
+    const sessionHeaderId = getHeader(res.headers, ["session-id"]) || headers["session-id"];
+    if (!validSessionId(sessionHeaderId)) throw badGateway("Invalid upstream Session-Id");
+    const currentId = path.startsWith("session/") && result?.id ? result.id : sessionId;
+    return {data: res.data, headers: res.headers, sessionId: currentId, sessionHeaderId};
+}
 
-    payload.events = [eventPayload];
+export async function startMarketplaceMessagingSession(mcToken, options = {}) {
+    return marketplaceMessage(mcToken, "session/start", buildMarketplaceMessagingPayload(options),
+        options.sessionHeaderId, "Failed to start marketplace messaging session");
+}
 
+export const messageEvents = ["Click", "Dismiss", "Delete", "Impression", "ControlImpression", "Submit"];
+
+
+export function buildMarketplaceMessageEventsPayload(options = {}) {
+    const sessionId = messagingSessionId(options);
+    const payload = {SessionId: sessionId, continuationToken: options.continuationToken ?? ""};
+    if (options.sessionContext) payload.SessionContext = options.sessionContext;
+
+    payload.events = (options.events ?? [options]).map(event => {
+        const {eventType, instanceId, reportId} = event;
+        const item = {
+            eventDateTime: event.eventDateTime || new Date().toISOString(),
+            eventType,
+            sessionId: event.sessionId || sessionId
+        };
+        if (messageEvents.includes(eventType)) {
+            if (!instanceId || !reportId) throw badRequest("Missing messaging event data");
+            Object.assign(item, {instanceId, reportId});
+            if (eventType === "Click") item.buttonId = event.buttonId;
+            if (eventType === "Submit") item.sentimentSubmittedOption = event.sentimentSubmittedOption;
+        } else {
+            throw badRequest("Invalid messaging event");
+        }
+        return item;
+    });
+    if (!payload.events.length) throw badRequest("Missing messaging events");
     return {payload, sessionId};
 }
 
 export async function sendMarketplaceMessageEvents(mcToken, options = {}) {
-    if (!mcToken) throw badRequest("mcToken missing");
-    try {
-        const {payload, sessionId} = buildMarketplaceMessageEventsPayload(options);
-        const sessionHeaderId = options.sessionHeaderId || sessionId;
-        const url = `${MESSAGING_BASE}/messages/event`;
-        const res = await http.post(url, payload, {
-            headers: {
-                Authorization: mcToken,
-                Accept: "application/json",
-                "accept-language": env.ACCEPT_LANGUAGE,
-                "content-type": "application/json",
-                "session-id": sessionHeaderId
-            }
-        });
-
-        return {
-            data: res.data,
-            headers: res.headers,
-            sessionId,
-            sessionHeaderId
-        };
-    } catch (err) {
-        if (err instanceof HttpError) throw err;
-        const status = err.response?.status;
-        const detail = err.response?.data || err.message || err;
-        if (status === 401) {
-            throw unauthorized("Failed to send marketplace messaging event", detail);
-        }
-        if (status === 403) {
-            throw forbidden("Failed to send marketplace messaging event", detail);
-        }
-        if (status && status >= 400 && status < 500) {
-            throw unauthorized("Failed to send marketplace messaging event", detail);
-        }
-        throw internal("Failed to send marketplace messaging event", detail);
-    }
+    return marketplaceMessage(mcToken, "messages/event", buildMarketplaceMessageEventsPayload(options),
+        options.sessionHeaderId, "Failed to send marketplace messaging event");
 }
