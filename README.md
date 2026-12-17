@@ -396,7 +396,7 @@ Omit `playFabId` when requesting the profile version or transactions. These call
 | POST   | `/messaging/inbox`                 | Minecraft Inbox with category history | `x-mc-token` |
 | POST   | `/messaging/inbox/start`           | Marketplace inbox session (start/resume)              | `x-mc-token` |
 | POST   | `/messaging/session/start`         | Alias of inbox start                                  | `x-mc-token` |
-| POST   | `/messaging/inbox/event`           | Single-message events and event batches       | `x-mc-token` |
+| POST   | `/messaging/inbox/event`           | Message events, badge settings and bulk actions       | `x-mc-token` |
 | POST   | `/minecraft/token`                 | Issue Minecraft token and matching JWT from SessionTicket | —            |
 | POST   | `/minecraft/token/refresh`         | Rotate SessionTicket + Minecraft token + bound API JWT | —            |
 | GET    | `/minecraft/report/counter`        | Report warning threshold status                      | `x-mc-token` |
@@ -417,16 +417,18 @@ All paths below are POST requests relative to `/messaging/inbox`.
 | `/message` | Fetch by `instanceId` or `id` without changing read status. With only `id`, selects the newest match. |
 | `/read` | Send the appropriate impression for an unread `instanceId`. A message already read returns `changed: false`. |
 | `/delete` | Permanently delete an eligible `instanceId` with `confirm: true`. |
+| `/read-all`, `/delete-all-read` | Send the global action with `confirm: true`. Deletion is permanent and applies to eligible read messages. |
 | `/click` | Pass `instanceId` and `buttonId` to report a click. The caller handles navigation. |
 | `/submit` | Pass `instanceId` and `sentimentSubmittedOption` using an ID from the feedback options. |
+| `/settings` | Supply `inboxSettings` with both booleans `showMessageBadges` and `showInvitationBadges`. The friends-only invite filter belongs to the game client. |
 | `/player-safety` | Read incoming safety messages. This endpoint provides no report history. |
 | `/event` | Send a single event or a nonempty `events` array. Use the event rules below. |
 
 Session routes preserve the original Minecraft envelope. Use `result.id` for the body session ID and send the returned `Session-Id` header as `Session-Id` or `x-mc-session-id`. Refresh and event requests use the global cursor. A retrieve response's `result.continuationToken` only advances its category. Single-message actions also accept `category` and `id` to narrow the lookup.
 
-The low-level event route preserves direct single-message deletes for existing integrations. Confirm the selected message in your UI before submitting a delete event.
+The dedicated settings and bulk routes start a session if no session ID is supplied. The low-level event route preserves direct single-message deletes for existing integrations. Confirm the selected message in your UI before submitting a delete event.
 
-In `/event`, `Impression`, `ControlImpression`, `Dismiss`, `Delete`, `Click` and `Submit` require `instanceId` and `reportId`. Clicks also require `buttonId` and submissions require `sentimentSubmittedOption`. xLink supplies a UTC timestamp if omitted. Include a time zone with explicit `eventDateTime` values.
+In `/event`, `Impression`, `ControlImpression`, `Dismiss`, `Delete`, `Click` and `Submit` require `instanceId` and `reportId`. Clicks also require `buttonId` and submissions require `sentimentSubmittedOption`. `SettingsUpdate` takes the two badge flags inside `inboxSettings`. `ReadAll` and `DeleteAllRead` each require `confirm: true`, including in a batch. xLink supplies a UTC timestamp if omitted. Include a time zone with explicit `eventDateTime` values.
 
 **Subscriptions and report status** require a bearer JWT and its matching `x-mc-token`. The subscription route reads `/api/v1.0/subscriptions/client/state` from Minecraft Entitlements. Each entry in `products` has the upstream product key in `type`, a readable `name` that falls back to the key, and separate `active` and `expired` lists. A missing list is `null`. An empty list means the service returned no entries for that status. The service may omit older subscriptions.
 

@@ -34,6 +34,7 @@ function list(items) {
 }
 
 const settings = {showMessageBadges: flag, showInvitationBadges: flag};
+const inboxSettings = body(settings, Object.keys(settings));
 const date = {oneOf: [text, {type: "number"}]};
 const messageFields = {
     id, instanceId: id, reportId: text, inboxCategory: text, template: text, status: text, isControl: flag,
@@ -83,7 +84,9 @@ function eventSchemas(context) {
     return [
         variant(["Impression", "ControlImpression", "Dismiss", "Delete"], eventTarget),
         variant(["Click"], {...eventTarget, buttonId}),
-        variant(["Submit"], {...eventTarget, sentimentSubmittedOption})
+        variant(["Submit"], {...eventTarget, sentimentSubmittedOption}),
+        variant(["SettingsUpdate"], {inboxSettings}),
+        variant(["ReadAll", "DeleteAllRead"], {confirm})
     ];
 }
 
@@ -142,6 +145,9 @@ export const messagingPaths = {
     "/messaging/inbox/click": operation("Report a message button click", body({...target, buttonId}, ["instanceId", "buttonId"])),
     "/messaging/inbox/submit": operation("Submit a feedback option",
         body({...target, sentimentSubmittedOption}, ["instanceId", "sentimentSubmittedOption"])),
+    "/messaging/inbox/settings": operation("Change inbox badge settings", body({...session, inboxSettings}, ["inboxSettings"])),
+    "/messaging/inbox/read-all": operation("Mark all messages as read", body({...session, confirm}, ["confirm"])),
+    "/messaging/inbox/delete-all-read": operation("Delete all eligible read messages", body({...session, confirm}, ["confirm"])),
     "/messaging/inbox/event": operation("Send a messaging event or batch", event, eventResult,
-        "Provide a single event or an events array.")
+        "Provide a single event or an events array. ReadAll and DeleteAllRead require confirm set to true on each event.")
 };

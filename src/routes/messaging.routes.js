@@ -6,6 +6,7 @@ import {assertTokenBinding} from "../utils/tokenBinding.js";
 import {asyncHandler} from "../utils/async.js";
 import {badRequest} from "../utils/httpError.js";
 import {
+    bulkEvents,
     getPlayerSafetyMessages,
     messageEvents,
     refreshMarketplaceMessagingSession,
@@ -22,17 +23,23 @@ const continuationToken = Joi.string().max(65536).allow("");
 const category = Joi.string().trim().pattern(/^[A-Za-z0-9][A-Za-z0-9_ -]{0,63}$/);
 const identifier = Joi.string().trim().max(4096);
 const confirm = Joi.boolean().valid(true).strict().required();
+const inboxSettings = Joi.object({
+    showInvitationBadges: Joi.boolean().strict().required(),
+    showMessageBadges: Joi.boolean().strict().required()
+});
 const session = {sessionId, continuationToken, sessionContext: Joi.string().allow("")};
 const start = {...session, previousSessionId: Joi.string()};
 const target = {id: identifier, instanceId: identifier.required(), category};
 const eventFields = {
     sessionId,
     eventDateTime,
-    eventType: Joi.string().valid(...messageEvents).required(),
+    eventType: Joi.string().valid(...messageEvents, ...bulkEvents, "SettingsUpdate").required(),
     instanceId: eventField(messageEvents, identifier),
     reportId: eventField(messageEvents, identifier),
     buttonId: eventField(["Click"], identifier),
-    sentimentSubmittedOption: eventField(["Submit"], identifier)
+    sentimentSubmittedOption: eventField(["Submit"], identifier),
+    inboxSettings: eventField(["SettingsUpdate"], inboxSettings),
+    confirm: eventField(bulkEvents, confirm)
 };
 const events = Joi.alternatives().try(
     Joi.object({...session, ...eventFields}),
@@ -64,6 +71,18 @@ function messageAction(action, extra = {}) {
     return messagingHandler((token, options) => updateInboxMessage(token, options, action), {...target, ...extra});
 }
 
+function inboxEvent(eventType, fields) {
+    return messagingHandler(async (token, options) => {
+        if (!options.sessionId && !options.sessionHeaderId) {
+            const started = await startMarketplaceMessagingSession(token, options);
+            options.sessionId = started.sessionId;
+            options.sessionHeaderId = started.sessionHeaderId;
+            options.continuationToken = started.data.result.continuationToken;
+        }
+        return sendMarketplaceMessageEvents(token, {...options, eventType});
+    }, {...session, ...fields});
+}
+
 router.use(jwtMiddleware);
 
 router.post(["/inbox/start", "/session/start"], messagingHandler(startMarketplaceMessagingSession, start));
@@ -84,6 +103,9 @@ router.post("/inbox/read", messageAction("Read"));
 router.post("/inbox/delete", messageAction("Delete", {confirm}));
 router.post("/inbox/click", messageAction("Click", {buttonId: identifier.required()}));
 router.post("/inbox/submit", messageAction("Submit", {sentimentSubmittedOption: identifier.required()}));
+router.post("/inbox/read-all", inboxEvent("ReadAll", {confirm}));
+router.post("/inbox/delete-all-read", inboxEvent("DeleteAllRead", {confirm}));
+router.post("/inbox/settings", inboxEvent("SettingsUpdate", {inboxSettings: inboxSettings.required()}));
 router.post("/inbox/event", messagingHandler(sendMarketplaceMessageEvents, events));
 
 export default router;

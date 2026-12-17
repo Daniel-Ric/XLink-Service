@@ -425,7 +425,7 @@ export async function getPlayerSafetyMessages(mcToken, options = {}) {
 }
 
 export const messageEvents = ["Click", "Dismiss", "Delete", "Impression", "ControlImpression", "Submit"];
-
+export const bulkEvents = ["ReadAll", "DeleteAllRead"];
 
 export function buildMarketplaceMessageEventsPayload(options = {}) {
     const sessionId = messagingSessionId(options);
@@ -444,8 +444,10 @@ export function buildMarketplaceMessageEventsPayload(options = {}) {
             Object.assign(item, {instanceId, reportId});
             if (eventType === "Click") item.buttonId = event.buttonId;
             if (eventType === "Submit") item.sentimentSubmittedOption = event.sentimentSubmittedOption;
-        } else {
-            throw badRequest("Invalid messaging event");
+        } else if (eventType === "SettingsUpdate") {
+            item.inboxSettings = event.inboxSettings;
+        } else if (!bulkEvents.includes(eventType) || event.confirm !== true) {
+            throw badRequest("Invalid or unconfirmed messaging event");
         }
         return item;
     });

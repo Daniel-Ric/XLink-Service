@@ -5391,6 +5391,192 @@
           ]
         },
         {
+          "name": "POST /messaging/inbox/settings",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-session-id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "Session-Id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"inboxSettings\": {\n    \"showMessageBadges\": true,\n    \"showInvitationBadges\": true\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/inbox/settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "inbox",
+                "settings"
+              ]
+            },
+            "description": "Update the message and invitation notification badges. Review both values first."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.execution.skipRequest();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /messaging/inbox/read-all",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-session-id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "Session-Id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"confirm\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/inbox/read-all",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "inbox",
+                "read-all"
+              ]
+            },
+            "description": "Mark all messages as read. Set confirm to true after reviewing the request."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.execution.skipRequest();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /messaging/inbox/delete-all-read",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-session-id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "Session-Id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"confirm\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/inbox/delete-all-read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "inbox",
+                "delete-all-read"
+              ]
+            },
+            "description": "Permanently delete all read messages across categories. Set confirm to true after reviewing the request."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.execution.skipRequest();"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "POST /messaging/inbox/event",
           "request": {
             "method": "POST",
@@ -5438,7 +5624,7 @@
                 "event"
               ]
             },
-            "description": "Send one event or an events array. Impression, ControlImpression, Dismiss and Delete require instanceId and reportId from the same message. Click also needs buttonId and Submit needs sentimentSubmittedOption."
+            "description": "Send one event or an events array. Impression, ControlImpression, Dismiss and Delete require instanceId and reportId from the same message. Click also needs buttonId and Submit needs sentimentSubmittedOption. SettingsUpdate uses inboxSettings with showMessageBadges and showInvitationBadges. ReadAll and DeleteAllRead require confirm set to true per event. Use the dedicated endpoints for routine changes."
           },
           "event": [
             {
