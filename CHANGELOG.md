@@ -1,5 +1,119 @@
 # Changelog
 
+## 5.0.0 (2026-12-17)
+
+### Breaking changes
+
+- Require a single token or a nonempty token map (debug) — Send either token or a nonempty tokens object to POST /debug/decode-token. Requests containing both fields or an empty token map are rejected.
+- Enforce Minecraft token bindings and rotate API JWTs (auth) — Minecraft credentials must match the bearer JWT. Store jwt and mcToken together after POST /minecraft/token and replace sessionTicket as well after POST /minecraft/token/refresh.
+- Paginate PlayFab inventory and default to the master account (inventory) — Inventory and profile overviews now default to master_player_account. Use entityType title_player_account for the previous scope. Inventory requests accept at most 50 items per page instead of 200. Use continuationToken for subsequent pages and supply only the authenticated player's playFabId.
+- Validate item IDs and invalidate stale list versions (wishlist) — POST /wishlist/item requires a 36-character hyphenated UUID as itemId. Replace nonstandard item identifiers with the Marketplace item UUID.
+- Extend inbox events and validate messaging sessions (messaging) — Send either a single event or a nonempty events array. Include a time zone in explicit event timestamps, limit session IDs to 256 visible ASCII characters and continuation tokens to 65536 characters.
+- Reject URL credentials and validate NSAL title data (xsapi) — Remove embedded credentials from XSAPI request URLs. Each supplied NSAL title data object must contain an EndPoints array.
+- Validate account and title IDs and reject duplicate lookups (xbox) — Use positive decimal 64-bit XUIDs and 32-bit title IDs. Remove duplicate XUIDs before sending batch lookups and limit gamertags to 64 characters.
+- Validate title updates and cache presence by locale (presence) — POST /presence/title requires at least one title, state, placement or activity field. Send state active instead of an empty body and use the JWT-bound Xbox token for presence updates.
+- Enforce bound Xbox tokens and isolate cached sessions by owner (mpsd) — Send the JWT-bound x-xbl-token header instead of token overrides. Use single-segment session and template names and handle HTTP 204 without parsing a JSON response.
+- Correlate subscription requests and reject unknown subscriptions (rta) — Use the unsigned 32-bit subscription ID returned by the same RTA connection. Handle HTTP 404 for unknown subscriptions and HTTP 409 for duplicate pending requests.
+- Require explicit opt-in for inbox and gift actions (postman) — Postman skips inbox mutations and gift responses by default. Set inbox_action to the exact request path before execution and provide confirm where required.
+
+### New features
+
+- Add paginated and deduplicated PlayFab transaction history (inventory)
+- Expose profile versions and player statistics (playfab)
+- List active and expired subscriptions by product (minecraft)
+- Expose the report warning threshold (minecraft)
+- Support subscription renewal flags on receipts (redeem)
+- Support pagination and summarize progress across pages (achievements)
+- Include optional Minecraft and PlayFab activity in overviews (profile)
+- Support session refresh and player safety messages (messaging)
+- Aggregate paginated messages across inbox categories (inbox)
+- Support message actions and feedback submissions (inbox)
+- Add bulk actions and notification badge settings (inbox)
+- List and manage invitations through the Minecraft inbox (realms)
+- Allow recipients to decline gifts with confirmation (gifting)
+
+### Fixes
+
+- Return client errors for missing and malformed request bodies (http)
+- Validate Microsoft responses and handle rate limits (auth)
+- Validate upstream responses and handle rate limits (playfab)
+- Rank creators from inventory items and nested receipts (inventory)
+- Verify gift offers, quotas and transaction results (gifting)
+- Reject ambiguous results and preserve receipt correlation IDs (redeem)
+- Preserve upstream error statuses and handle empty responses (xsapi)
+- Aggregate only finite values for requested Xbox statistics (stats)
+- Resolve route definitions reliably and align production schemas (openapi)
+- Align authentication requests with Bedrock 1.26.71 (minecraft)
+- Collect gifts across inbox categories and preserve session IDs (gifting)
+
+### Security
+
+- Exclude query strings from logs and prevent response caching (http)
+- Validate OAuth callbacks and prevent duplicate handoffs (auth)
+
+### Build and maintenance
+
+- Number previews per semantic version and detect incompatible API changes
+- Show the version alone in GitHub release titles
+
+### API changes
+
+| Method | Endpoint | Change |
+| --- | --- | --- |
+| `POST` | `/gifting/inbox` | **Breaking** · Added optional header:x-mc-session-id, Added optional header:Session-Id, Request body changed, Response schema changed |
+| `POST` | `/profile/overview` | **Breaking** · Request body changed, Response schema changed |
+| `POST` | `/presence/batch` | **Breaking** · Request body changed |
+| `POST` | `/minecraft/token` | Response schema changed |
+| `POST` | `/messaging/inbox/start` | **Breaking** · Changed required header:x-mc-token, Changed optional header:x-mc-session-id, Added optional header:Session-Id, Request body changed, Response schema changed |
+| `POST` | `/messaging/inbox/event` | **Breaking** · Changed required header:x-mc-token, Changed optional header:x-mc-session-id, Added optional header:Session-Id, Request body changed, Response schema changed |
+| `POST` | `/inventory/playfab` | **Breaking** · Request body changed, Response schema changed |
+| `POST` | `/inventory/playfab/test` | **Breaking** · Request body changed, Response schema changed |
+| `GET` | `/auth/device` | **Breaking** · Authentication changed |
+| `POST` | `/auth/callback` | **Breaking** · Authentication changed |
+| `POST` | `/auth/refresh` | **Breaking** · Authentication changed |
+| `GET` | `/achievements/me` | Added optional query:continuationToken |
+| `PUT` | `/redeem/receipt` | Request body changed |
+| `POST` | `/messaging/session/start` | **Breaking** · Changed required header:x-mc-token, Changed optional header:x-mc-session-id, Added optional header:Session-Id, Request body changed, Response schema changed |
+| `POST` | `/mpsd/activities` | **Breaking** · Request body changed |
+| `POST` | `/mpsd/join` | Request body changed |
+| `POST` | `/mpsd/sessions` | **Breaking** · Authentication changed, Added required header:x-xbl-token, Request body changed, Response schema changed |
+| `POST` | `/mpsd/sessions/{scid}/{templateName}/{name}/invite` | **Breaking** · Request body changed |
+| `POST` | `/people/batch` | **Breaking** · Request body changed |
+| `POST` | `/presence/title` | **Breaking** · Request body changed |
+| `POST` | `/rta/{id}/subscribe` | **Breaking** · Request body changed |
+| `POST` | `/rta/{id}/unsubscribe` | **Breaking** · Request body changed |
+| `POST` | `/rta/connect` | Request body changed |
+| `POST` | `/xsapi/device-token` | Request body changed |
+| `POST` | `/xsapi/nsal/resolve` | **Breaking** · Request body changed |
+| `POST` | `/xsapi/request` | **Breaking** · Request body changed |
+| `POST` | `/xsapi/session` | Request body changed |
+| `POST` | `/xsapi/signature` | Request body changed |
+| `POST` | `/xsapi/xsts` | Request body changed |
+| `POST` | `/gifting/decline` | Decline a received gift |
+| `POST` | `/messaging/inbox` | Get the Minecraft inbox |
+| `POST` | `/messaging/inbox/refresh` | Refresh a Minecraft messaging session |
+| `POST` | `/messaging/inbox/retrieve` | Get a page of messages in a category |
+| `POST` | `/messaging/inbox/player-safety` | Get incoming player safety messages |
+| `POST` | `/messaging/inbox/message` | Get a message without marking it as read |
+| `POST` | `/messaging/inbox/read` | Mark one message as read |
+| `POST` | `/messaging/inbox/delete` | Delete one message |
+| `POST` | `/messaging/inbox/click` | Report a message button click |
+| `POST` | `/messaging/inbox/submit` | Submit a feedback option |
+| `POST` | `/messaging/inbox/settings` | Change inbox badge settings |
+| `POST` | `/messaging/inbox/read-all` | Mark all messages as read |
+| `POST` | `/messaging/inbox/delete-all-read` | Delete all eligible read messages |
+| `POST` | `/messaging/inbox/invites` | List Realms invitations |
+| `POST` | `/messaging/inbox/invites/accept` | Accept a Realms invitation |
+| `POST` | `/messaging/inbox/invites/reject` | Reject a Realms invitation |
+| `POST` | `/messaging/inbox/invites/delete` | Delete a Realms invitation |
+| `GET` | `/inventory/minecraft/subscriptions` | List active and expired Minecraft subscriptions |
+| `GET` | `/minecraft/report/counter` | Read the Minecraft reporting warning status |
+| `POST` | `/playfab/profile/version` | Read the default PlayFab entity profile version |
+| `POST` | `/playfab/statistics` | Read the signed-in player's PlayFab statistics |
+| `POST` | `/inventory/playfab/transactions` | Read all available PlayFab inventory transactions or one page |
+
+[Full changelog](https://github.com/Daniel-Ric/XLink-Service/compare/v4.5.4...v5.0.0) · [API documentation](https://github.com/Daniel-Ric/XLink-Service/blob/v5.0.0/README.md) · [Postman collection](https://github.com/Daniel-Ric/XLink-Service/blob/v5.0.0/XLink-Service.postman_collection.json)
+
 ## 4.5.4 (2026-12-15)
 
 ### Documentation
