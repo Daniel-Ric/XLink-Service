@@ -279,6 +279,8 @@ curl "http://localhost:3000/inventory/minecraft?includeReceipt=false"   -H "Auth
 curl -X POST http://localhost:3000/inventory/playfab   -H "Authorization: Bearer <JWT>"   -H "Content-Type: application/json"   -d '{"sessionTicket":"<PLAYFAB_SESSION_TICKET>","count":50}'
 ```
 
+`/inventory/playfab` and `/profile/overview` now default to the signed-in master account. Use `"entityType":"title_player_account"` for the previous inventory scope. A supplied `playFabId` must match the session owner. Both inventory routes, including the test route, accept a [page size of 1–50](https://learn.microsoft.com/en-us/rest/api/playfab/economy/inventory/get-inventory-items?view=playfab-rest). Pass the returned `continuationToken` back to the same route with unchanged parameters. Inventory includes entitlements such as subscriptions and wallets. Item counts alone cannot establish a purchase total.
+
 ### 9) PlayFab inventory test (title id e9d1) → `/inventory/playfab/test`
 ```bash
 curl -X POST http://localhost:3000/inventory/playfab/test   -H "Authorization: Bearer <JWT>"   -H "Content-Type: application/json"   -d '{"playfabToken":"XBL3.0 x=<uhs>;<xstsToken>","entityType":"title_player_account","count":50}'

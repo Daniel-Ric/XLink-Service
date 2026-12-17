@@ -127,7 +127,7 @@ router.post("/token/refresh", jwtMiddleware, asyncHandler(async (req, res) => {
         sessionTicket: SessionTicket,
         minecraft: mcToken
     });
-    const jwt = signJwt({xuid, gamertag, uhs, redeemRelyingParty, tokenBindings});
+    const jwt = signJwt({xuid, gamertag, uhs, playFabId: PlayFabId, redeemRelyingParty, tokenBindings});
 
     preventTokenCaching(res);
     res.json({

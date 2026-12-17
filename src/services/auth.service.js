@@ -85,6 +85,7 @@ export async function exchangeMicrosoftTokenBundle(tokenData, clientId, titleId,
         xuid: xid,
         gamertag: gtg,
         uhs,
+        playFabId: PlayFabId,
         redeemRelyingParty,
         tokenBindings: buildTokenBindings({
             xboxlive: xboxliveToken,

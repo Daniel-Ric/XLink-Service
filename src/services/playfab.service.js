@@ -101,6 +101,19 @@ export async function getEntityToken(sessionTicket, entity, titleId = env.PLAYFA
     return data;
 }
 
+export async function getInventoryEntity(sessionTicket, sessionPlayerId, {entityType = "master_player_account", playFabId} = {}) {
+    if (entityType === "title_player_account") {
+        if (playFabId) throw badRequest("playFabId requires master_player_account");
+        return getEntityToken(sessionTicket);
+    }
+    const id = sessionPlayerId || (await getPlayFabAccountInfo(sessionTicket)).AccountInfo.PlayFabId;
+    if (typeof id !== "string" || !id.trim()) throw badGateway("PlayFab account ID missing");
+    if (playFabId && id.toUpperCase() !== playFabId.toUpperCase()) {
+        throw forbidden("playFabId does not match the authenticated account");
+    }
+    return getEntityToken(sessionTicket, {Type: "master_player_account", Id: id});
+}
+
 function isRecord(item) {
     return item != null && typeof item === "object" && !Array.isArray(item);
 }
@@ -114,13 +127,14 @@ function playerEntity(entityData) {
     return {Type, Id};
 }
 
-export async function getPlayFabInventory(entityToken, entityId, entityType = "title_player_account", collectionId = "default", count = 50, titleId = env.PLAYFAB_TITLE_ID) {
-    if (!entityToken || !entityId) throw badRequest("entityToken and entityId are required");
-    const body = {Entity: {Type: entityType, Id: entityId}, CollectionId: collectionId, Count: count};
+export async function getPlayFabInventory(entityData, {collectionId = "default", count = 50, continuationToken} = {}, titleId = env.PLAYFAB_TITLE_ID) {
+    const body = {Entity: playerEntity(entityData), CollectionId: collectionId, Count: count};
+    if (continuationToken) body.ContinuationToken = continuationToken;
     const data = await readPlayFab("Inventory/GetInventoryItems", body, {
-        "X-EntityToken": entityToken
+        "X-EntityToken": entityData.EntityToken
     }, "inventory", titleId);
-    if (!Array.isArray(data?.Items) || !data.Items.every(isRecord)) {
+    if (!Array.isArray(data?.Items) || !data.Items.every(isRecord) ||
+        (data.ContinuationToken != null && typeof data.ContinuationToken !== "string")) {
         throw badGateway("Invalid PlayFab inventory");
     }
     return data;

@@ -963,10 +963,10 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"sessionTicket\": \"{{sessionTicket}}\",\n  \"playFabId\": \"{{playFabId}}\",\n  \"collectionId\": \"default\",\n  \"count\": 50\n}"
+              "raw": "{\n  \"sessionTicket\": \"{{sessionTicket}}\",\n  \"entityType\": \"master_player_account\",\n  \"collectionId\": \"default\",\n  \"count\": 50\n}"
             },
             "url": "{{baseUrl}}/inventory/playfab",
-            "description": "PlayFab inventory via session ticket; optional master_player_account via playFabId."
+            "description": "By default reads the signed-in master account. Use entityType title_player_account for the title scope. Request 1–50 items and pass continuationToken back for the next page."
           }
         },
         {
@@ -2127,7 +2127,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{}",
+              "raw": "{\n  \"playfabToken\": \"{{x_playfab_token}}\",\n  \"entityType\": \"title_player_account\",\n  \"count\": 50\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2145,7 +2145,7 @@
                 "test"
               ]
             },
-            "description": "Generated coverage request for POST /inventory/playfab/test. Review the endpoint-specific variables before execution."
+            "description": "Separate test title e9d1. For the Minecraft inventory use POST /inventory/playfab."
           },
           "event": [
             {

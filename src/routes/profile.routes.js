@@ -3,7 +3,7 @@ import Joi from "joi";
 import {jwtMiddleware} from "../utils/jwt.js";
 import {asyncHandler} from "../utils/async.js";
 import {getProfileSettings, getTitleHub, getXboxStats} from "../services/xbox.service.js";
-import {getEntityToken, getPlayFabInventory} from "../services/playfab.service.js";
+import {getInventoryEntity, getPlayFabInventory} from "../services/playfab.service.js";
 import {getMCInventory, getMCToken} from "../services/minecraft.service.js";
 import {badGateway, badRequest} from "../utils/httpError.js";
 import {assertTokenBinding} from "../utils/tokenBinding.js";
@@ -128,7 +128,8 @@ router.post("/overview", jwtMiddleware, asyncHandler(async (req, res) => {
 
     const bodySchema = Joi.object({
         sessionTicket: Joi.string().optional(),
-        playFabId: Joi.string().optional(),
+        playFabId: Joi.string().trim().optional(),
+        entityType: Joi.string().valid("title_player_account", "master_player_account"),
         includeReceipt: Joi.boolean().default(false)
     });
 
@@ -144,6 +145,9 @@ router.post("/overview", jwtMiddleware, asyncHandler(async (req, res) => {
 
     let mcToken = req.headers["x-mc-token"] || null;
     assertTokenBinding(req.user, "minecraft", mcToken);
+    if ((value.entityType || value.playFabId) && !value.sessionTicket) {
+        throw badRequest("sessionTicket is required for PlayFab activity");
+    }
     res.setHeader("Cache-Control", "no-store");
 
     const profile = await getProfileSettings(xuid, xboxliveToken, "GameDisplayPicRaw,Gamerscore,Gamertag");
@@ -165,26 +169,14 @@ router.post("/overview", jwtMiddleware, asyncHandler(async (req, res) => {
     let topCreators = [];
 
     if (value.sessionTicket) {
-        let entityData;
-        if (value.playFabId) {
-            entityData = await getEntityToken(value.sessionTicket, {
-                Type: "master_player_account", Id: value.playFabId
-            });
-        } else {
-            entityData = await getEntityToken(value.sessionTicket);
-        }
-
-        if (!entityData?.EntityToken || !entityData?.Entity?.Id || !entityData?.Entity?.Type) {
-            throw badGateway("PlayFab returned an incomplete entity response");
-        }
-        const pfInv = await getPlayFabInventory(entityData.EntityToken, entityData.Entity.Id, entityData.Entity.Type, "default", 50);
-        if (!Array.isArray(pfInv?.Items)) throw badGateway("PlayFab returned an incomplete inventory response");
+        const entityData = await getInventoryEntity(value.sessionTicket, req.user.playFabId, value);
+        const pfInv = await getPlayFabInventory(entityData);
         const pfItemsRaw = pfInv.Items;
         const pfItems = value.includeReceipt ? pfItemsRaw : pfItemsRaw.map(it => {
             const {Receipt, receipt, ...rest} = it;
             return rest;
         });
-        playfab = {entity: entityData.Entity, itemsCount: pfItemsRaw.length, items: pfItems};
+        playfab = {entity: entityData.Entity, itemsCount: pfItemsRaw.length, items: pfItems, continuationToken: pfInv.ContinuationToken || null};
 
         const counts = {};
         for (const it of pfItemsRaw) {

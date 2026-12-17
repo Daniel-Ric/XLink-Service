@@ -2,7 +2,7 @@ import express from "express";
 import Joi from "joi";
 import {jwtMiddleware} from "../utils/jwt.js";
 import {asyncHandler} from "../utils/async.js";
-import {getEntityToken, getPlayFabInventory, loginWithXbox} from "../services/playfab.service.js";
+import {getEntityToken, getInventoryEntity, getPlayFabInventory, loginWithXbox} from "../services/playfab.service.js";
 import {extractReceiptEntitlements, getMCBalances, getMCCapesPage, getMCInventory} from "../services/minecraft.service.js";
 import {badRequest} from "../utils/httpError.js";
 import {assertTokenBinding} from "../utils/tokenBinding.js";
@@ -15,10 +15,6 @@ const PLAYFAB_TEST_TITLE_ID = "e9d1";
  * /inventory/playfab:
  *   post:
  *     summary: Get PlayFab inventory using a SessionTicket
- *     description: >
- *       Calls PlayFab's Inventory/GetInventoryItems for the specified entity. If `playFabId`
- *       is provided, the entity will be the `master_player_account`; otherwise the session's
- *       default entity is used. Returns the entity descriptor and its inventory items.
  *     tags: [Inventory]
  *     security:
  *       - BearerAuth: []
@@ -35,7 +31,6 @@ const PLAYFAB_TEST_TITLE_ID = "e9d1";
  *                 description: PlayFab SessionTicket (X-Authorization)
  *               playFabId:
  *                 type: string
- *                 description: Optional PlayFabId to target master_player_account instead of the default entity
  *               collectionId:
  *                 type: string
  *                 default: "default"
@@ -43,7 +38,6 @@ const PLAYFAB_TEST_TITLE_ID = "e9d1";
  *                 type: integer
  *                 default: 50
  *                 minimum: 1
- *                 maximum: 200
  *     responses:
  *       200:
  *         description: PlayFab inventory items for the chosen entity
@@ -51,20 +45,18 @@ const PLAYFAB_TEST_TITLE_ID = "e9d1";
 router.post("/playfab", jwtMiddleware, asyncHandler(async (req, res) => {
     const schema = Joi.object({
         sessionTicket: Joi.string().required(),
-        playFabId: Joi.string().optional(),
+        playFabId: Joi.string().trim().optional(),
+        entityType: Joi.string().valid("title_player_account", "master_player_account").default("master_player_account"),
         collectionId: Joi.string().default("default"),
-        count: Joi.number().integer().min(1).max(200).default(50)
+        count: Joi.number().integer().min(1).max(50).default(50),
+        continuationToken: Joi.string().max(65536).optional()
     });
     const {value, error} = schema.validate(req.body ?? {});
     if (error) throw badRequest(error.message);
 
-    const entityData = value.playFabId ? await getEntityToken(value.sessionTicket, {
-        Type: "master_player_account", Id: value.playFabId
-    }) : await getEntityToken(value.sessionTicket);
-
-    const inv = await getPlayFabInventory(entityData.EntityToken, entityData.Entity.Id, entityData.Entity.Type, value.collectionId, value.count);
-
-    res.json({entity: entityData.Entity, items: inv.Items || []});
+    const entityData = await getInventoryEntity(value.sessionTicket, req.user.playFabId, value);
+    const inv = await getPlayFabInventory(entityData, value);
+    res.json({entity: entityData.Entity, items: inv.Items, continuationToken: inv.ContinuationToken || null});
 }));
 
 /**
@@ -106,7 +98,6 @@ router.post("/playfab", jwtMiddleware, asyncHandler(async (req, res) => {
  *                 type: integer
  *                 default: 50
  *                 minimum: 1
- *                 maximum: 200
  *     responses:
  *       200:
  *         description: PlayFab inventory items for the chosen entity
@@ -117,7 +108,8 @@ router.post("/playfab/test", jwtMiddleware, asyncHandler(async (req, res) => {
         entityType: Joi.string().valid("title_player_account", "master_player_account").default("title_player_account"),
         entityId: Joi.string().optional(),
         collectionId: Joi.string().default("default"),
-        count: Joi.number().integer().min(1).max(200).default(50)
+        count: Joi.number().integer().min(1).max(50).default(50),
+        continuationToken: Joi.string().max(65536).optional()
     });
     const {value, error} = schema.validate(req.body ?? {});
     if (error) throw badRequest(error.message);
@@ -136,9 +128,9 @@ router.post("/playfab/test", jwtMiddleware, asyncHandler(async (req, res) => {
     } : null;
 
     const entityData = await getEntityToken(sessionTicket, entityOverride || undefined, PLAYFAB_TEST_TITLE_ID);
-    const inv = await getPlayFabInventory(entityData.EntityToken, entityData.Entity.Id, entityData.Entity.Type, value.collectionId, value.count, PLAYFAB_TEST_TITLE_ID);
+    const inv = await getPlayFabInventory(entityData, value, PLAYFAB_TEST_TITLE_ID);
 
-    res.json({entity: entityData.Entity, items: inv.Items || []});
+    res.json({entity: entityData.Entity, items: inv.Items, continuationToken: inv.ContinuationToken || null});
 }));
 
 /**
