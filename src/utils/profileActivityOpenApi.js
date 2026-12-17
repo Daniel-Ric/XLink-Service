@@ -2,10 +2,32 @@ const text = {type: "string"};
 const optionalText = {...text, nullable: true};
 const records = {type: "array", items: {type: "object", additionalProperties: true}};
 const sessionTicket = {...text, minLength: 1, writeOnly: true, description: "PlayFab SessionTicket bound to the bearer session."};
+const mcToken = {
+    in: "header", name: "x-mc-token", required: true, schema: text,
+    description: "Minecraft token bound to the bearer session."
+};
+
 function record(properties) {
     return {type: "object", required: Object.keys(properties), properties};
 }
 
+const subscription = record({
+    id: optionalText, sku: optionalText, expirationDate: optionalText, friendlyId: optionalText, marketplace: optionalText,
+    sources: {type: "array", items: {...text, enum: ["platform", "global"]}, minItems: 1, uniqueItems: true}
+});
+const subscriptionList = {
+    type: "array", items: subscription, nullable: true,
+    description: "Null when the service omitted this list. An empty array means it returned no entries."
+};
+const subscriptions = record({
+    products: {
+        type: "array", items: record({
+            type: {...text, description: "Original Minecraft product key."},
+            name: {...text, description: "Display name or original key for unknown products."},
+            active: subscriptionList, expired: subscriptionList
+        })
+    }
+});
 const entity = record({Type: text, Id: text});
 const entityType = {...text, enum: ["master_player_account", "title_player_account"], default: "master_player_account"};
 const profileVersion = {type: "integer", description: "VersionNumber of the default PlayFab entity profile."};
@@ -69,6 +91,12 @@ function playFabRequest(fields = {}, constraints = {}) {
 }
 
 export const profileActivityPaths = {
+    "/inventory/minecraft/subscriptions": {
+        get: {
+            summary: "List active and expired Minecraft subscriptions", tags: ["Inventory"], parameters: [mcToken],
+            responses: responses("Entitlements subscription state by product. The available history may be incomplete.", subscriptions)
+        }
+    },
     "/playfab/profile/version": {
         post: {
             summary: "Read the default PlayFab entity profile version", tags: ["PlayFab"], security: [{BearerAuth: []}],

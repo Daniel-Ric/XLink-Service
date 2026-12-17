@@ -4,6 +4,7 @@ import jwtLib from "jsonwebtoken";
 import {env} from "../config/env.js";
 import {HttpError, badGateway, badRequest, conflict, forbidden, internal, tooManyRequests, unauthorized} from "../utils/httpError.js";
 import {createHttp} from "../utils/http.js";
+import {parseSubscriptionState} from "../utils/subscriptions.js";
 
 const AUTH_BASE = "https://authorization.franchise.minecraft-services.net/api/v1.0/session/start";
 export const ENTITLEMENTS_BASE = "https://entitlements.mktpl.minecraft-services.net/api/v1.0";
@@ -123,29 +124,34 @@ export async function getMCToken(sessionTicket, {deviceId, ageRange} = {}) {
 }
 
 export async function getMCInventory(mcToken, includeReceipt = false) {
+    const url = `${ENTITLEMENTS_BASE}/player/inventory?includeReceipt=${includeReceipt ? "true" : "false"}`;
+    const result = await getMCStatus(mcToken, url, "inventory");
+    const entitlements = result?.inventory?.entitlements;
+    if (!Array.isArray(entitlements) || entitlements.some(item => !item || typeof item !== "object" || Array.isArray(item))) {
+        throw badGateway("Invalid Minecraft inventory");
+    }
+    return entitlements;
+}
+
+async function getMCStatus(mcToken, url, label) {
     if (!mcToken) throw badRequest("mcToken missing");
     try {
-        const url = `${ENTITLEMENTS_BASE}/player/inventory?includeReceipt=${includeReceipt ? "true" : "false"}`;
-        const {data} = await http.get(url, {headers: {Authorization: mcToken, Accept: "application/json"}});
-        const entitlements = data?.result?.inventory?.entitlements;
-        if (!Array.isArray(entitlements)) {
-            throw internal("Failed to get MC inventory: invalid success response");
-        }
-        return entitlements;
+        const {data} = await http.get(url, {
+            headers: {Authorization: mcToken, Accept: "application/json"}, maxRedirects: 0
+        });
+        return data?.result;
     } catch (err) {
         const status = err.response?.status;
-        const detail = err.response?.data || err.message || err;
-        if (status === 401) {
-            throw unauthorized("Failed to get MC inventory", detail);
-        }
-        if (status === 403) {
-            throw forbidden("Failed to get MC inventory", detail);
-        }
-        if (status && status >= 400 && status < 500) {
-            throw unauthorized("Failed to get MC inventory", detail);
-        }
-        throw internal("Failed to get MC inventory", detail);
+        if (status === 401) throw unauthorized("Invalid Minecraft token");
+        if (status === 403) throw forbidden(`Minecraft ${label} access denied`);
+        if (status === 429) throw tooManyRequests(`Minecraft ${label} rate limit exceeded`);
+        throw badGateway(`Failed to get Minecraft ${label}`);
     }
+}
+
+export async function getMCSubscriptions(mcToken) {
+    const result = await getMCStatus(mcToken, `${ENTITLEMENTS_BASE}/subscriptions/client/state`, "subscriptions");
+    return parseSubscriptionState(result);
 }
 
 export function extractReceiptEntitlements(rawReceipt) {
@@ -223,21 +229,19 @@ export async function getMCBalances(mcToken) {
     if (!mcToken) throw badRequest("mcToken missing");
     try {
         const url = `${ENTITLEMENTS_BASE}/currencies/virtual/balances`;
-        const {data} = await http.post(url, {}, {headers: {Authorization: mcToken, Accept: "application/json"}});
+        const {data} = await http.post(url, {}, {
+            headers: {Authorization: mcToken, Accept: "application/json"}, maxRedirects: 0
+        });
+        const balances = data?.result?.virtualCurrencyBalances;
+        if (!balances || typeof balances !== "object") throw badGateway("Invalid Minecraft balances");
         return data;
     } catch (err) {
+        if (err instanceof HttpError) throw err;
         const status = err.response?.status;
-        const detail = err.response?.data || err.message || err;
-        if (status === 401) {
-            throw unauthorized("Failed to get MC balances", detail);
-        }
-        if (status === 403) {
-            throw forbidden("Failed to get MC balances", detail);
-        }
-        if (status && status >= 400 && status < 500) {
-            throw unauthorized("Failed to get MC balances", detail);
-        }
-        throw internal("Failed to get MC balances", detail);
+        if (status === 401) throw unauthorized("Invalid Minecraft token");
+        if (status === 403) throw forbidden("Minecraft balances access denied");
+        if (status === 429) throw tooManyRequests("Minecraft balances rate limit exceeded");
+        throw badGateway("Failed to get Minecraft balances");
     }
 }
 

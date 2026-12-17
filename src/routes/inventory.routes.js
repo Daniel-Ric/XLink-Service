@@ -6,7 +6,7 @@ import {
     getEntityToken, getInventoryEntity, getPlayFabInventory, getPlayFabTransactionHistory, getPlayFabTransactions,
     loginWithXbox, sixMonthsLater
 } from "../services/playfab.service.js";
-import {extractReceiptEntitlements, getMCBalances, getMCCapesPage, getMCInventory} from "../services/minecraft.service.js";
+import {extractReceiptEntitlements, getMCBalances, getMCCapesPage, getMCInventory, getMCSubscriptions} from "../services/minecraft.service.js";
 import {badRequest} from "../utils/httpError.js";
 import {assertTokenBinding} from "../utils/tokenBinding.js";
 
@@ -387,6 +387,14 @@ router.get("/minecraft/search", jwtMiddleware, asyncHandler(async (req, res) => 
     }
 
     res.json({total: filtered.length, items: filtered.slice(0, limit)});
+}));
+
+router.get("/minecraft/subscriptions", jwtMiddleware, asyncHandler(async (req, res) => {
+    const mcToken = req.headers["x-mc-token"];
+    if (!mcToken) throw badRequest("Missing x-mc-token header");
+    assertTokenBinding(req.user, "minecraft", mcToken);
+    res.setHeader("Cache-Control", "no-store");
+    res.json(await getMCSubscriptions(mcToken));
 }));
 
 const timestamp = Joi.string().isoDate().strict().custom((value, helpers) => {

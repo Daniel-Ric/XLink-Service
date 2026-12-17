@@ -361,6 +361,7 @@ curl -X POST http://localhost:3000/debug/decode-token   -H "Authorization: Beare
 | POST   | `/inventory/playfab/transactions`  | PlayFab transaction history for one collection       | —            |
 | POST   | `/inventory/playfab/test`          | PlayFab inventory test via XSTS (title id e9d1)       | —            |
 | GET    | `/inventory/minecraft`             | Minecraft entitlements (optional `includeReceipt`)    | `x-mc-token` |
+| GET    | `/inventory/minecraft/subscriptions` | Active and expired subscriptions by product        | `x-mc-token` |
 | GET    | `/inventory/minecraft/balances`    | Minecraft Marketplace currency balances               | `x-mc-token` |
 | POST   | `/inventory/minecraft/capes`       | Minecraft Dressing Room capes layout page (body optional) | `x-mc-token` |
 | GET    | `/inventory/minecraft/creators/top`| Top creators from entitlements (by item count)        | `x-mc-token` |
@@ -372,6 +373,10 @@ curl -X POST http://localhost:3000/debug/decode-token   -H "Authorization: Beare
 | POST   | `/messaging/inbox/event`           | Mark seen/delete message events                       | `x-mc-token` |
 | POST   | `/minecraft/token`                 | Issue Minecraft token and matching JWT from SessionTicket | —            |
 | POST   | `/minecraft/token/refresh`         | Rotate SessionTicket + Minecraft token + bound API JWT | —            |
+
+**Subscriptions** require a bearer JWT and its matching `x-mc-token`. The subscription route reads `/api/v1.0/subscriptions/client/state` from Minecraft Entitlements. Each entry in `products` has the upstream product key in `type`, a readable `name` that falls back to the key, and separate `active` and `expired` lists. A missing list is `null`. An empty list means the service returned no entries for that status. The service may omit older subscriptions.
+
+Subscription entries contain `id`, `sku`, `expirationDate`, `friendlyId`, `marketplace` and `sources`. Missing text fields are `null`. xLink merges active entries with the same nonempty ID within a product. The `sources` array identifies the `platform` view, the `global` view or both. Expired entries come from the global view.
 
 **Transaction history** · Send a bearer JWT and the matching `sessionTicket` to `POST /inventory/playfab/transactions`. This request reads all available transactions for the signed-in master account in the `default` collection.
 

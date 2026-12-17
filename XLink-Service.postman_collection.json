@@ -1002,6 +1002,20 @@
           }
         },
         {
+          "name": "GET /inventory/minecraft/subscriptions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/inventory/minecraft/subscriptions",
+            "description": "Use the Minecraft token issued with the current JWT. Each product has type, name, active and expired. A null list means unavailable. An empty array means no entries were returned. Each subscription lists its sources (platform, global or both). The service may omit older entries."
+          }
+        },
+        {
           "name": "GET /inventory/minecraft/creators/top?limit=5",
           "request": {
             "method": "GET",
