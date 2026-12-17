@@ -21,8 +21,13 @@ async function request(url, headers, data, params) {
             params,
             data
         });
+        const {result} = response.data ?? {};
+        if (result?.error != null || result?.errorMessage != null || result?.success === false || response.data?.success === false) {
+            throw badGateway("Invalid gifting response");
+        }
         return response.data;
     } catch (err) {
+        if (err instanceof HttpError) throw err;
         const status = err.response?.status;
         if (status >= 400 && status < 500) {
             const code = err.response.data?.code;
@@ -37,7 +42,9 @@ async function entitlements({mcToken, xboxliveToken}, path, data, params) {
     const headers = {Authorization: mcToken};
     if (xboxliveToken) headers["x-xbl-token"] = xboxliveToken;
     const response = await request(`${ENTITLEMENTS_BASE}/${path}`, headers, data, params);
-    if (response?.result == null) throw badGateway("Missing gifting result");
+    if (!response?.result || typeof response.result !== "object" || Array.isArray(response.result)) {
+        throw badGateway("Missing gifting result");
+    }
     return response.result;
 }
 
@@ -53,6 +60,11 @@ export async function getGiftEligibility(tokens, options) {
     const params = targetId ? {offerId, targetId} : {offerId};
     const result = await entitlements(tokens, `gift/eligibility/${role}`, undefined, params);
     if (typeof result.eligible !== "boolean") throw badGateway("Invalid gift eligibility");
+    const limit = result.rateLimit;
+    if (limit != null && (typeof limit !== "object" || Array.isArray(limit) ||
+        (limit.isLimitExceeded != null && typeof limit.isLimitExceeded !== "boolean"))) {
+        throw badGateway("Invalid gift quota");
+    }
     return gamertag ? {...result, gamertag, targetId} : result;
 }
 
@@ -62,6 +74,25 @@ export async function getGiftBalance(tokens) {
     const balance = Array.isArray(balances) && balances.find(entry => entry?.type === "Minecoin");
     if (!Number.isSafeInteger(balance?.amount) || balance.amount < 0) throw badGateway("Invalid Minecoin balance");
     return balance;
+}
+
+function findOfferDetail(layout, offerId) {
+    if (!Array.isArray(layout)) return;
+    for (const section of layout) {
+        if (!Array.isArray(section?.rows)) continue;
+        for (const row of section.rows) {
+            if (!Array.isArray(row?.components)) continue;
+            for (const component of row.components) {
+                const item = component?.item;
+                const itemId = item?.itemId ?? item?.id;
+                if (typeof itemId === "string" && itemId.toLowerCase() === offerId && typeof item.isGiftable === "boolean") {
+                    return item;
+                }
+            }
+        }
+    }
+    const detail = layout[0]?.rows?.[1]?.components?.[0]?.item;
+    if (detail?.itemId == null && detail?.id == null) return detail;
 }
 
 export async function getGiftOffer({mcToken}, {offerId, entityToken}) {
@@ -77,9 +108,10 @@ export async function getGiftOffer({mcToken}, {offerId, entityToken}) {
 
     const item = catalog?.data?.Item;
     const properties = item?.DisplayProperties;
-    const detail = page?.result?.layout?.[0]?.rows?.[1]?.components?.[0]?.item;
-    if ((item?.ItemId != null && String(item.ItemId).toLowerCase() !== offerId) ||
-        (detail?.itemId != null && String(detail.itemId).toLowerCase() !== offerId) ||
+    const detail = findOfferDetail(page?.result?.layout, offerId);
+    const catalogId = item?.ItemId ?? item?.Id;
+    if ((catalogId != null && (typeof catalogId !== "string" || catalogId.toLowerCase() !== offerId)) ||
+        (catalogId == null && detail?.itemId == null && detail?.id == null) ||
         typeof properties?.purchasable !== "boolean" || typeof detail?.isGiftable !== "boolean") {
         throw badGateway("Invalid gift offer details");
     }
@@ -102,9 +134,10 @@ async function checkGift(tokens, options) {
     const reasons = [];
     if (!sender.eligible) reasons.push("SENDER_INELIGIBLE");
     if (!receiver.eligible) reasons.push("RECEIVER_INELIGIBLE");
+    if (sender.rateLimit?.isLimitExceeded) reasons.push("RATE_LIMIT_EXCEEDED");
     for (const window of ["daily", "monthly"]) {
         const limit = sender.rateLimit?.[window];
-        if (!limit) continue;
+        if (limit == null) continue;
         if (!Number.isSafeInteger(limit.currentCount) || limit.currentCount < 0 ||
             !Number.isSafeInteger(limit.maxLimit) || limit.maxLimit < 0) throw badGateway("Invalid gift quota");
         if (limit.currentCount >= limit.maxLimit) reasons.push(`${window.toUpperCase()}_LIMIT`);
@@ -160,7 +193,8 @@ export async function sendGift(tokens, options) {
             UseTitlePlayerId: false,
             VirtualCurrency: {Amount: String(amount), Type: "Minecoin"}
         });
-        if (!Array.isArray(transaction.transactionIds) || !transaction.transactionIds.length) {
+        if (!Array.isArray(transaction.transactionIds) || !transaction.transactionIds.length ||
+            transaction.transactionIds.some(id => typeof id !== "string" || !id.trim())) {
             throw badGateway("Missing gift transaction IDs");
         }
         return transaction;
@@ -185,8 +219,13 @@ export async function refreshGiftInbox({mcToken}, options) {
     return {sessionId, gifts, data: result};
 }
 
-export function getGiftStatus(tokens, {giftId}) {
-    return entitlements(tokens, "gift/status", undefined, {giftId});
+export async function getGiftStatus(tokens, {giftId}) {
+    const result = await entitlements(tokens, "gift/status", undefined, {giftId});
+    if (typeof result.status !== "string" || !result.status.trim() ||
+        (result.giftId != null && (typeof result.giftId !== "string" || result.giftId.toLowerCase() !== giftId))) {
+        throw badGateway("Invalid gift status");
+    }
+    return result;
 }
 
 export async function acceptGift(tokens, {giftId}) {
