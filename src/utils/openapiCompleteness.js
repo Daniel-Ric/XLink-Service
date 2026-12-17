@@ -61,12 +61,62 @@ const requestContracts = {
     "POST /rta/connect": {properties: {}},
     "POST /rta/{id}/subscribe": {required: ["resourceUri"], properties: {resourceUri: {type: "string", format: "uri", maxLength: 2048}}},
     "POST /rta/{id}/unsubscribe": {required: ["subscriptionId"], properties: {subscriptionId: {type: "integer", minimum: 0}}},
-    "POST /xsapi/device-token": {properties: {proofKeyJwk: {type: "object"}, deviceId: {type: "string", format: "uuid"}}},
-    "POST /xsapi/session": {required: ["msAccessToken"], properties: {msAccessToken: {type: "string"}, proofKeyJwk: {type: "object"}, deviceToken: {type: "object"}}},
-    "POST /xsapi/xsts": {required: ["proofKeyJwk", "relyingParty"], properties: {proofKeyJwk: {type: "object"}, relyingParty: {type: "string", format: "uri"}, deviceToken: {type: "object"}}},
-    "POST /xsapi/nsal/resolve": {required: ["url"], properties: {url: {type: "string", format: "uri"}, method: {type: "string"}, titleData: {}}},
-    "POST /xsapi/signature": {required: ["method", "url", "proofKeyJwk"], properties: {method: {type: "string"}, url: {type: "string", format: "uri"}, headers: {type: "object"}, body: {}, proofKeyJwk: {type: "object"}, policy: {type: "object"}}},
-    "POST /xsapi/request": {required: ["method", "url"], properties: {method: {type: "string"}, url: {type: "string", format: "uri"}, headers: {type: "object"}, body: {}, sign: {type: "boolean"}, proofKeyJwk: {type: "object"}}}
+    "POST /xsapi/device-token": {
+        properties: {
+            proofKeyJwk: {type: "object", writeOnly: true}, deviceId: {type: "string"}, deviceType: {type: "string"},
+            deviceVersion: {type: "string"}, userAgent: {type: "string"}, clientId: {type: "string"},
+            titleId: {oneOf: [{type: "number"}, {type: "string"}]}, sandbox: {type: "string"}
+        }
+    },
+    "POST /xsapi/session": {
+        required: ["msAccessToken"],
+        properties: {
+            msAccessToken: {type: "string", writeOnly: true}, proofKeyJwk: {type: "object", writeOnly: true}, deviceToken: {type: "object", writeOnly: true},
+            xstsRelyingParties: {type: "array", maxItems: 16, uniqueItems: true, items: {type: "string", format: "uri", maxLength: 512}},
+            deviceType: {type: "string"}, deviceVersion: {type: "string"}, userAgent: {type: "string"},
+            clientId: {type: "string"}, titleId: {oneOf: [{type: "number"}, {type: "string"}]}, sandbox: {type: "string"}
+        }
+    },
+    "POST /xsapi/xsts": {
+        required: ["proofKeyJwk", "relyingParty"],
+        anyOf: [{required: ["deviceToken"]}, {required: ["titleToken"]}, {required: ["userToken"]}],
+        properties: {
+            proofKeyJwk: {type: "object", writeOnly: true}, relyingParty: {type: "string"},
+            deviceToken: {type: "object", writeOnly: true}, titleToken: {type: "object", writeOnly: true}, userToken: {type: "object", writeOnly: true},
+            optionalDisplayClaims: {type: "array", maxItems: 32, uniqueItems: true, items: {type: "string", maxLength: 128}},
+            deviceType: {type: "string"}, deviceVersion: {type: "string"}, userAgent: {type: "string"},
+            clientId: {type: "string"}, titleId: {oneOf: [{type: "number"}, {type: "string"}]}, sandbox: {type: "string"}
+        }
+    },
+    "POST /xsapi/nsal/resolve": {
+        required: ["url"],
+        properties: {
+            url: {type: "string", format: "uri"}, proofKeyJwk: {type: "object", writeOnly: true}, xboxliveToken: {type: "string", writeOnly: true},
+            titleIds: {type: "array", maxItems: 16, uniqueItems: true, items: {type: "string", maxLength: 64}},
+            titleData: {
+                description: "Each title must have an EndPoints array and may include a SignaturePolicies array.",
+                oneOf: [{type: "object", required: ["EndPoints"]}, {type: "array", items: {type: "object", required: ["EndPoints"]}}]
+            }
+        }
+    },
+    "POST /xsapi/signature": {
+        required: ["url", "proofKeyJwk"],
+        properties: {
+            method: {type: "string", default: "GET"}, url: {type: "string", format: "uri"}, authorization: {type: "string", writeOnly: true},
+            headers: {type: "object"}, body: {}, proofKeyJwk: {type: "object", writeOnly: true}, policy: {type: "object"}
+        }
+    },
+    "POST /xsapi/request": {
+        required: ["url"],
+        properties: {
+            method: {type: "string", enum: ["GET", "POST", "PUT", "PATCH", "DELETE"], default: "GET"},
+            url: {type: "string", format: "uri", pattern: "^https://"}, headers: {type: "object"}, body: {},
+            sign: {type: "boolean", default: true}, proofKeyJwk: {type: "object", writeOnly: true},
+            contractVersion: {oneOf: [{type: "number"}, {type: "string"}]}, relyingParty: {type: "string"},
+            deviceToken: {type: "object", writeOnly: true}, titleToken: {type: "object", writeOnly: true}, userToken: {type: "object", writeOnly: true},
+            authorizationToken: {oneOf: [{type: "string"}, {type: "object"}], writeOnly: true}, xstsTokens: {type: "object", writeOnly: true}
+        }
+    }
 };
 
 function responseSchema(tag) {
@@ -92,7 +142,7 @@ export function addMissingOpenApiOperations(spec) {
             ...(parameters.length ? {parameters} : {}),
             ...(acceptsBody ? {
                 requestBody: {
-                    required: Boolean(contract?.required?.length),
+                    required: Boolean(contract?.required?.length || contract?.anyOf?.length),
                     content: {"application/json": {schema: {type: "object", additionalProperties: true, ...(contract || {})}}}
                 }
             } : {}),

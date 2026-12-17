@@ -4359,7 +4359,7 @@
                 "session"
               ]
             },
-            "description": "Generated coverage request for POST /xsapi/session. Review the endpoint-specific variables before execution."
+            "description": "Requires a Microsoft access token from the same login. Supply the secret locally without sharing the collection value."
           },
           "event": [
             {
@@ -4409,7 +4409,7 @@
                 "signature"
               ]
             },
-            "description": "Generated coverage request for POST /xsapi/signature. Review the endpoint-specific variables before execution."
+            "description": "Supply the proof key object locally for this session. Keep private keys out of collection exports."
           },
           "event": [
             {
@@ -4442,7 +4442,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"proofKeyJwk\": {},\n  \"relyingParty\": \"http://xboxlive.com\"\n}",
+              "raw": "{\n  \"proofKeyJwk\": {},\n  \"relyingParty\": \"http://xboxlive.com\",\n  \"deviceToken\": {}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4459,7 +4459,7 @@
                 "xsts"
               ]
             },
-            "description": "Generated coverage request for POST /xsapi/xsts. Review the endpoint-specific variables before execution."
+            "description": "Supply the proof key object locally for this session. Keep private keys out of collection exports. Replace the device token placeholder with the matching token object."
           },
           "event": [
             {

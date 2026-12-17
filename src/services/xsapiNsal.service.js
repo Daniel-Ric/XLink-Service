@@ -25,14 +25,14 @@ function effectivePort(url) {
 }
 
 function wildcardMatches(pattern, hostname) {
-    if (!pattern?.startsWith("*")) return false;
+    if (typeof pattern !== "string" || !pattern.startsWith("*")) return false;
     const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
     return new RegExp(`^${escaped}$`, "i").test(hostname);
 }
 
 function endpointMatches(endpoint, url) {
-    if (!endpoint?.RelyingParty) return false;
-    if (endpoint.Protocol && endpoint.Protocol !== url.protocol.replace(":", "")) return false;
+    if (typeof endpoint?.RelyingParty !== "string" || !endpoint.RelyingParty) return false;
+    if (endpoint.Protocol && String(endpoint.Protocol).toLowerCase() !== url.protocol.replace(":", "")) return false;
 
     const hostname = url.hostname;
     let hostMatches = false;
@@ -57,7 +57,7 @@ function endpointMatches(endpoint, url) {
 }
 
 export function matchTitleData(titleData, targetUrl) {
-    if (!titleData?.EndPoints?.length) return null;
+    if (!Array.isArray(titleData?.EndPoints) || !titleData.EndPoints.length) return null;
     const url = targetUrl instanceof URL ? targetUrl : new URL(targetUrl);
     let match = null;
 

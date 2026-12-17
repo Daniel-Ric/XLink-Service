@@ -15,9 +15,14 @@ const XSAPI_REQUEST_HOSTS = [
     /\.playfabapi\.com$/i,
     /\.minecraft-services\.net$/i
 ];
+const nsalTitleData = Joi.object({
+    EndPoints: Joi.array().items(Joi.object()).required(),
+    SignaturePolicies: Joi.array().items(Joi.object()).optional()
+}).unknown(true);
 
 function assertXsapiRequestUrl(value) {
     const url = new URL(value);
+    if (url.username || url.password) throw badRequest("XSAPI request URL must not contain credentials");
     const allowed = XSAPI_REQUEST_HOSTS.some(pattern => pattern.test(url.hostname));
     if (!allowed) throw badRequest("XSAPI request URL host is not allowed");
     return value;
@@ -102,8 +107,8 @@ router.post("/nsal/resolve", jwtMiddleware, asyncHandler(async (req, res) => {
         url: Joi.string().uri().required(),
         proofKeyJwk: Joi.object().optional(),
         xboxliveToken: Joi.string().optional(),
-        titleIds: Joi.array().items(Joi.string().max(64)).max(16).unique().optional(),
-        titleData: Joi.alternatives().try(Joi.object(), Joi.array()).optional()
+        titleIds: Joi.array().items(Joi.string().invalid(".", "..").max(64)).max(16).unique().optional(),
+        titleData: Joi.alternatives().try(nsalTitleData, Joi.array().items(nsalTitleData)).optional()
     });
     const {value, error} = schema.validate(req.body || {});
     if (error) throw badRequest(error.message);
