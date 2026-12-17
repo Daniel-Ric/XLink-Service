@@ -6,7 +6,10 @@ import {assertTokenBinding} from "../utils/tokenBinding.js";
 import {asyncHandler} from "../utils/async.js";
 import {badRequest} from "../utils/httpError.js";
 import {
+    getPlayerSafetyMessages,
     messageEvents,
+    refreshMarketplaceMessagingSession,
+    retrieveMarketplaceMessages,
     sendMarketplaceMessageEvents,
     startMarketplaceMessagingSession
 } from "../services/minecraft.service.js";
@@ -15,6 +18,7 @@ const router = express.Router();
 const sessionId = Joi.string().pattern(/^[\x21-\x7e]{1,256}$/);
 const eventDateTime = Joi.string().isoDate().strict().pattern(/T.*(?:Z|[+-]\d\d:\d\d)$/i);
 const continuationToken = Joi.string().max(65536).allow("");
+const category = Joi.string().trim().pattern(/^[A-Za-z0-9][A-Za-z0-9_ -]{0,63}$/);
 const identifier = Joi.string().trim().max(4096);
 const session = {sessionId, continuationToken, sessionContext: Joi.string().allow("")};
 const start = {...session, previousSessionId: Joi.string()};
@@ -56,6 +60,11 @@ function messagingHandler(action, fields) {
 router.use(jwtMiddleware);
 
 router.post(["/inbox/start", "/session/start"], messagingHandler(startMarketplaceMessagingSession, start));
+router.post("/inbox/refresh", messagingHandler(refreshMarketplaceMessagingSession, session));
+router.post("/inbox/retrieve", messagingHandler(retrieveMarketplaceMessages, {
+    sessionId, continuationToken, category: category.required()
+}));
+router.post("/inbox/player-safety", messagingHandler(getPlayerSafetyMessages, {sessionId}));
 router.post("/inbox/event", messagingHandler(sendMarketplaceMessageEvents, events));
 
 export default router;

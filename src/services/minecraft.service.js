@@ -403,6 +403,27 @@ export async function startMarketplaceMessagingSession(mcToken, options = {}) {
         options.sessionHeaderId, "Failed to start marketplace messaging session");
 }
 
+export async function refreshMarketplaceMessagingSession(mcToken, options = {}) {
+    return marketplaceMessage(mcToken, "session/refresh", buildMarketplaceMessagingPayload(options, true),
+        options.sessionHeaderId, "Failed to refresh marketplace messaging session");
+}
+
+export async function retrieveMarketplaceMessages(mcToken, options) {
+    const sessionId = messagingSessionId(options);
+    const payload = {
+        SessionId: sessionId,
+        Category: options.category.toLowerCase().replace(/\s/g, ""),
+        ContinuationToken: options.continuationToken ?? ""
+    };
+    return marketplaceMessage(mcToken, "messages/retrieve", {payload, sessionId},
+        options.sessionHeaderId, "Failed to retrieve marketplace inbox messages");
+}
+
+export async function getPlayerSafetyMessages(mcToken, options = {}) {
+    return marketplaceMessage(mcToken, "messages/playersafety", {sessionId: messagingSessionId(options)},
+        options.sessionHeaderId, "Failed to retrieve player safety messages");
+}
+
 export const messageEvents = ["Click", "Dismiss", "Delete", "Impression", "ControlImpression", "Submit"];
 
 

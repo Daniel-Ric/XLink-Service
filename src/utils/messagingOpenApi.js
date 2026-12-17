@@ -104,8 +104,14 @@ function operation(summary, schema, response = eventResult, description, paramet
 
 export const messagingPaths = {
     "/messaging/inbox/start": operation("Start or resume a Marketplace inbox session", body(start), rawInbox,
-        "Reuse result.id as the sessionId and result.continuationToken as the global token for events."),
+        "Reuse result.id as the sessionId and result.continuationToken as the global token for refresh and events."),
     "/messaging/session/start": operation("Start messaging session (alias)", body(start), rawInbox),
+    "/messaging/inbox/refresh": operation("Refresh a Minecraft messaging session", body(session), rawInbox),
+    "/messaging/inbox/retrieve": operation("Get a page of messages in a category",
+        body({category, sessionId, continuationToken: pageToken}, ["category"]),
+        record({result: record({continuationToken: {...pageToken, nullable: true}, messages: rawMessages})}, ["result"]),
+        "Use result.continuationToken only for the next page of the requested category."),
+    "/messaging/inbox/player-safety": operation("Get incoming player safety messages", body({sessionId}), rawInbox),
     "/messaging/inbox/event": operation("Send a messaging event or batch", event, eventResult,
         "Provide a single event or an events array.")
 };

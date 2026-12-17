@@ -407,9 +407,12 @@ All paths below are POST requests relative to `/messaging/inbox`.
 | Path | Input and behavior |
 |------|--------------------|
 | `/start` | Start a session or supply `previousSessionId` and the previous global `continuationToken`. The alias `/messaging/session/start` remains available. |
+| `/refresh` | Pass the current `sessionId` and global `continuationToken` for updates. |
+| `/retrieve` | Pass `category`, the current `sessionId` and that category's `continuationToken` for one page. |
+| `/player-safety` | Read incoming safety messages. This endpoint provides no report history. |
 | `/event` | Send a single event or a nonempty `events` array. Use the event rules below. |
 
-Session routes preserve the original Minecraft envelope. Use `result.id` for the body session ID and send the returned `Session-Id` header as `Session-Id` or `x-mc-session-id`.
+Session routes preserve the original Minecraft envelope. Use `result.id` for the body session ID and send the returned `Session-Id` header as `Session-Id` or `x-mc-session-id`. Refresh and event requests use the global cursor. A retrieve response's `result.continuationToken` only advances its category.
 
 The low-level event route preserves direct single-message deletes for existing integrations. Confirm the selected message in your UI before submitting a delete event.
 
