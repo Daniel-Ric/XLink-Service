@@ -4,7 +4,12 @@ import {LRUCache} from "lru-cache";
 import {env} from "../config/env.js";
 import {createHttp} from "../utils/http.js";
 import {badGateway, conflict, HttpError} from "../utils/httpError.js";
-import {buildMarketplaceMessagingPayload, ENTITLEMENTS_BASE, MESSAGING_BASE, STORE_BASE_V2} from "./minecraft.service.js";
+import {
+    ENTITLEMENTS_BASE,
+    marketplaceInboxMessages,
+    refreshMarketplaceMessagingSession,
+    STORE_BASE_V2
+} from "./minecraft.service.js";
 import {resolvePlayFabTitleId, resolvePlayerId} from "./playfab.service.js";
 
 const http = createHttp(env.HTTP_TIMEOUT_MS);
@@ -206,17 +211,10 @@ export async function sendGift(tokens, options) {
 }
 
 export async function refreshGiftInbox({mcToken}, options) {
-    const {payload, sessionId} = buildMarketplaceMessagingPayload(options, true);
-    const response = await request(`${MESSAGING_BASE}/session/refresh`, {
-        Authorization: mcToken,
-        "session-id": sessionId,
-        "accept-language": env.ACCEPT_LANGUAGE
-    }, payload);
-    const result = response?.result;
-    if (!result || typeof result !== "object") throw badGateway("Invalid gift inbox");
-    const messages = result.messages ?? result.inbox?.messages ?? result.messageList;
-    const gifts = Array.isArray(messages) ? messages.filter(message => message?.giftId) : undefined;
-    return {sessionId, gifts, data: result};
+    const {data, sessionId, headers, sessionHeaderId} = await refreshMarketplaceMessagingSession(mcToken, options);
+    const messages = marketplaceInboxMessages(data.result);
+    const gifts = messages.filter(message => typeof message?.giftId === "string" && message.giftId.trim());
+    return {sessionId, sessionHeaderId: headers?.["session-id"] || sessionHeaderId, gifts, data: data.result};
 }
 
 export async function getGiftStatus(tokens, {giftId}) {

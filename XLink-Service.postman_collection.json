@@ -4695,13 +4695,26 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "x-mc-session-id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "Session-Id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
               }
             ],
             "url": "{{baseUrl}}/gifting/inbox",
             "body": {
               "mode": "raw",
               "raw": "{}"
-            }
+            },
+            "description": "Refresh gift messages across the returned categories. Optional body fields are sessionId and continuationToken. The response includes sessionId, gifts and original data. Use the Session-Id response header to resume."
           }
         },
         {

@@ -45,8 +45,14 @@ function giftingHandler(action, fields, sender = false) {
         }
         if (value.entityToken) assertTokenBinding(req.user, "entity", value.entityToken);
 
-        const owner = tokenFingerprint(req.headers.authorization);
-        res.json(await action({mcToken, xboxliveToken, owner}, value));
+        const tokens = {mcToken, xboxliveToken, owner: tokenFingerprint(req.headers.authorization)};
+        if (action === refreshGiftInbox) {
+            value.sessionHeaderId = req.headers["x-mc-session-id"] || req.headers["session-id"];
+            const {sessionHeaderId, ...inbox} = await action(tokens, value);
+            if (sessionHeaderId) res.setHeader("Session-Id", sessionHeaderId);
+            return res.json(inbox);
+        }
+        res.json(await action(tokens, value));
     });
 }
 
