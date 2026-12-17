@@ -245,6 +245,12 @@
       "key": "ms_refresh_token",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "wishlist_item_id",
+      "value": "",
+      "type": "string",
+      "description": "Marketplace item UUID for the requested change"
     }
   ],
   "item": [
@@ -4170,7 +4176,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{}",
+              "raw": "{\n  \"itemId\": \"{{wishlist_item_id}}\",\n  \"operation\": \"Add\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4187,7 +4193,7 @@
                 "item"
               ]
             },
-            "description": "Generated coverage request for POST /wishlist/item. Review the endpoint-specific variables before execution."
+            "description": "Modifies the wishlist. Select the item UUID and either Add or Remove before sending."
           },
           "event": [
             {

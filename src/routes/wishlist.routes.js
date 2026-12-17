@@ -5,7 +5,7 @@ import crypto from "node:crypto";
 import {jwtMiddleware} from "../utils/jwt.js";
 import {assertTokenBinding} from "../utils/tokenBinding.js";
 import {asyncHandler} from "../utils/async.js";
-import {badRequest} from "../utils/httpError.js";
+import {badGateway, badRequest} from "../utils/httpError.js";
 import {getMCWishlistPage, updateMCWishlist} from "../services/minecraft.service.js";
 
 const router = express.Router();
@@ -49,7 +49,7 @@ function getCachedVersions(mcToken) {
 
 function setCachedVersions(mcToken, listVersion, inventoryVersion) {
     const key = cacheKey(mcToken);
-    const current = versionCache.get(key) || {};
+    const current = getCachedVersions(mcToken) || {};
     if (!versionCache.has(key) && versionCache.size >= VERSION_CACHE_MAX_ENTRIES) {
         versionCache.delete(versionCache.keys().next().value);
     }
@@ -90,10 +90,10 @@ async function resolveVersions(mcToken, options = {}) {
         entitlements: []
     });
 
-    const listVersion = pre?.meta?.userListsVersion || pre?.data?.result?.userListsVersion;
-    const inventoryVersion = pre?.meta?.inventoryVersion || pre?.data?.result?.inventoryVersion;
+    const listVersion = pre.meta.userListsVersion;
+    const inventoryVersion = pre.meta.inventoryVersion;
 
-    if (!listVersion || !inventoryVersion) throw badRequest("Failed to resolve listVersion/inventoryVersion");
+    if (!listVersion || !inventoryVersion) throw badGateway("Marketplace omitted wishlist versions");
 
     setCachedVersions(mcToken, listVersion, inventoryVersion);
 
@@ -260,7 +260,7 @@ router.post("/item", jwtMiddleware, asyncHandler(async (req, res) => {
     const mcToken = wishlistToken(req, res);
 
     const schema = Joi.object({
-        itemId: Joi.string().required(),
+        itemId: Joi.string().length(36).guid({separator: "-"}).required(),
         operation: Joi.string().valid("Add", "Remove").required()
     }).unknown(true);
 
@@ -291,7 +291,8 @@ router.post("/item", jwtMiddleware, asyncHandler(async (req, res) => {
     if (result?.inventoryVersion) res.setHeader("InventoryETag", result.inventoryVersion);
     if (result?.userListsVersion) res.setHeader("X-UserLists-Version", result.userListsVersion);
 
-    setCachedVersions(mcToken, result?.userListsVersion, result?.inventoryVersion);
+    if (result.userListsVersion) setCachedVersions(mcToken, result.userListsVersion, result.inventoryVersion);
+    else clearCachedVersions(mcToken);
 
     res.json(result);
 }));

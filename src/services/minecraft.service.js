@@ -17,31 +17,33 @@ const http = createHttp(env.HTTP_TIMEOUT_MS);
 
 function getHeader(headers, names) {
     for (const name of names) {
-        const value = headers?.[name];
+        const value = headers?.get?.(name) ?? headers?.[name];
         if (value) return value;
     }
     return undefined;
 }
 
 function normalizeMarketplaceVersion(value) {
-    if (typeof value !== "string") return value;
+    if (Number.isSafeInteger(value) && value >= 0) return String(value);
+    if (typeof value !== "string") return undefined;
     let normalized = value.trim();
     if (normalized.startsWith("W/")) normalized = normalized.slice(2).trim();
     if ((normalized.startsWith("\"") && normalized.endsWith("\"")) || (normalized.startsWith("'") && normalized.endsWith("'"))) {
         normalized = normalized.slice(1, -1);
     }
-    return normalized || undefined;
+    return /^[\x20-\x7e]+$/.test(normalized) ? normalized : undefined;
 }
 
-function extractMarketplaceVersions(res) {
+function extractMarketplaceVersions(res, mutation = false) {
     const inventoryVersion = normalizeMarketplaceVersion(
-        getHeader(res.headers, ["inventoryetag", "inventoryversion"]) ||
-        res.data?.result?.inventoryVersion ||
+        getHeader(res.headers, ["inventoryetag", "inventoryversion"]) ??
+        res.data?.result?.inventoryVersion ??
         res.data?.inventoryVersion
     );
     const userListsVersion = normalizeMarketplaceVersion(
-        getHeader(res.headers, ["x-userlists-version", "userlistsversion", "etag"]) ||
-        res.data?.result?.userListsVersion ||
+        getHeader(res.headers, mutation ? ["etag", "x-userlists-version", "userlistsversion"] : ["x-userlists-version", "userlistsversion"]) ??
+        res.data?.result?.userListsVersion ??
+        res.data?.result?.listVersion ??
         res.data?.userListsVersion
     );
 
@@ -49,6 +51,7 @@ function extractMarketplaceVersions(res) {
 }
 
 function marketplaceInventoryHeaders(inventoryVersion) {
+    if (inventoryVersion && !/^[\x20-\x7e]+$/.test(inventoryVersion)) throw badRequest("Invalid inventoryVersion");
     return {
         ...(inventoryVersion ? {
             inventoryetag: inventoryVersion,
@@ -234,48 +237,48 @@ export async function getMCBalances(mcToken) {
     }
 }
 
-export async function getMCWishlistPage(mcToken, body = {}) {
-    if (!mcToken) throw badRequest("mcToken missing");
+async function requestMarketplace(url, payload, headers, message) {
     try {
-        const url = `${STORE_BASE_V2}/layout/pages/PagedList_Wishlist`;
-        const payload = buildMCWishlistPagePayload(body);
-        const inventoryVersion = payload?.inventoryVersion;
-        const res = await http.post(url, payload, {
-            headers: {
-                Authorization: mcToken,
-                Accept: "application/json",
-                "content-type": "application/json",
-                ...marketplaceInventoryHeaders(inventoryVersion)
-            }
+        const response = await http.request({
+            method: payload === undefined ? "GET" : "POST",
+            url,
+            data: payload,
+            headers: {Accept: "application/json", "content-type": "application/json", ...headers},
+            maxRedirects: 0
         });
-
-        const versions = extractMarketplaceVersions(res);
-
-        return {
-            data: res.data,
-            meta: versions
-        };
+        const {data} = response;
+        if (Array.isArray(data) || data?.result?.error != null || data?.result?.errorMessage != null ||
+            data?.result === false || data?.result?.success === false || data?.success === false) {
+            throw badGateway(message);
+        }
+        return response;
     } catch (err) {
         if (err instanceof HttpError) throw err;
         const status = err.response?.status;
-        const detail = err.response?.data || err.message || err;
-        if (status === 401) {
-            throw unauthorized("Failed to get MC wishlist", detail);
-        }
-        if (status === 403) {
-            throw forbidden("Failed to get MC wishlist", detail);
-        }
-        if (status === 409) {
-            throw conflict("Failed to get MC wishlist", detail);
-        }
-        if (status === 400) {
-            throw badRequest("Failed to get MC wishlist", detail);
-        }
-        if (status && status >= 400 && status < 500) {
-            throw unauthorized("Failed to get MC wishlist", detail);
-        }
-        throw internal("Failed to get MC wishlist", detail);
+        if (status === 400) throw badRequest(message, err.response.data);
+        if (status === 401) throw unauthorized(message);
+        if (status === 403) throw forbidden(message);
+        if (status === 409) throw conflict(message, err.response.data);
+        if (status === 429) throw tooManyRequests(message);
+        if (status >= 400 && status < 500) throw new HttpError(status, message);
+        throw badGateway(message);
     }
+}
+
+async function getMarketplacePage(mcToken, page, payload, message) {
+    const res = await requestMarketplace(`${STORE_BASE_V2}/layout/pages/${page}`, payload, {
+        Authorization: mcToken,
+        ...marketplaceInventoryHeaders(payload.inventoryVersion)
+    }, message);
+    const result = res.data?.result;
+    if (!result || typeof result !== "object" || Array.isArray(result) ||
+        (result.layout != null && !Array.isArray(result.layout))) throw badGateway(message);
+    return {data: res.data, meta: extractMarketplaceVersions(res)};
+}
+
+export async function getMCWishlistPage(mcToken, body = {}) {
+    if (!mcToken) throw badRequest("mcToken missing");
+    return getMarketplacePage(mcToken, "PagedList_Wishlist", buildMCWishlistPagePayload(body), "Failed to get MC wishlist");
 }
 
 export function buildMCCapesPagePayload(options = {}) {
@@ -287,100 +290,22 @@ export function buildMCCapesPagePayload(options = {}) {
 
 export async function getMCCapesPage(mcToken, body = {}) {
     if (!mcToken) throw badRequest("mcToken missing");
-    try {
-        const url = `${STORE_BASE_V2}/layout/pages/DressingRoom_Capes`;
-        const payload = buildMCCapesPagePayload(body);
-        if (!payload.inventoryVersion || !payload.listVersion) {
-            const versionSource = await getMCWishlistPage(mcToken, {
-                entitlements: []
-            });
-            payload.inventoryVersion = payload.inventoryVersion || versionSource?.meta?.inventoryVersion;
-            payload.listVersion = payload.listVersion || versionSource?.meta?.userListsVersion;
-        }
-        const inventoryVersion = payload?.inventoryVersion;
-        const res = await http.post(url, payload, {
-            headers: {
-                Authorization: mcToken,
-                Accept: "application/json",
-                "content-type": "application/json",
-                ...marketplaceInventoryHeaders(inventoryVersion)
-            }
-        });
-
-        const versions = extractMarketplaceVersions(res);
-
-        return {
-            data: res.data,
-            meta: versions
-        };
-    } catch (err) {
-        if (err instanceof HttpError) throw err;
-        const status = err.response?.status;
-        const detail = err.response?.data || err.message || err;
-        if (status === 401) {
-            throw unauthorized("Failed to get MC capes", detail);
-        }
-        if (status === 403) {
-            throw forbidden("Failed to get MC capes", detail);
-        }
-        if (status === 409) {
-            throw conflict("Failed to get MC capes", detail);
-        }
-        if (status === 400) {
-            throw badRequest("Failed to get MC capes", detail);
-        }
-        if (status && status >= 400 && status < 500) {
-            throw unauthorized("Failed to get MC capes", detail);
-        }
-        throw internal("Failed to get MC capes", detail);
+    const payload = buildMCCapesPagePayload(body);
+    if (!payload.inventoryVersion || !payload.listVersion) {
+        const {meta} = await getMCWishlistPage(mcToken);
+        payload.inventoryVersion ||= meta.inventoryVersion;
+        payload.listVersion ||= meta.userListsVersion;
     }
+    return getMarketplacePage(mcToken, "DressingRoom_Capes", payload, "Failed to get MC capes");
 }
 
 export async function updateMCWishlist(mcToken, body = {}) {
     if (!mcToken) throw badRequest("mcToken missing");
-    try {
-        const url = `${STORE_BASE}/player/list_wishlist`;
-        const inventoryVersion = body?.inventoryVersion;
-        const payload = buildMCWishlistUpdatePayload(body);
-
-        const res = await http.post(url, payload, {
-            headers: {
-                Authorization: mcToken,
-                Accept: "application/json",
-                "content-type": "application/json",
-                ...marketplaceInventoryHeaders(inventoryVersion)
-            }
-        });
-
-        const versions = extractMarketplaceVersions(res);
-
-        return {
-            ok: true,
-            userListsVersion: versions.userListsVersion,
-            inventoryVersion: versions.inventoryVersion,
-            data: res.data
-        };
-    } catch (err) {
-        if (err instanceof HttpError) throw err;
-        const status = err.response?.status;
-        const detail = err.response?.data || err.message || err;
-        if (status === 401) {
-            throw unauthorized("Failed to update MC wishlist", detail);
-        }
-        if (status === 403) {
-            throw forbidden("Failed to update MC wishlist", detail);
-        }
-        if (status === 409) {
-            throw conflict("Failed to update MC wishlist", detail);
-        }
-        if (status === 400) {
-            throw badRequest("Failed to update MC wishlist", detail);
-        }
-        if (status && status >= 400 && status < 500) {
-            throw unauthorized("Failed to update MC wishlist", detail);
-        }
-        throw internal("Failed to update MC wishlist", detail);
-    }
+    const res = await requestMarketplace(`${STORE_BASE}/player/list_wishlist`, buildMCWishlistUpdatePayload(body), {
+        Authorization: mcToken,
+        ...marketplaceInventoryHeaders(body.inventoryVersion)
+    }, "Failed to update MC wishlist");
+    return {ok: true, ...extractMarketplaceVersions(res, true), data: res.data};
 }
 
 export function buildMarketplaceMessagingPayload(options = {}) {
