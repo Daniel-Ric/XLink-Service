@@ -123,6 +123,7 @@ export class OAuthSessionStore {
 
     completeHandoff(sessionId, data) {
         const handoff = this.getHandoff(sessionId);
+        if (handoff.status !== "pending") throw badRequest("Browser session already completed");
         if (handoff.expectedXuid && data?.xuid !== handoff.expectedXuid) {
             this.handoffs.delete(digest(sessionId));
             throw forbidden("Microsoft account does not match the authenticated browser session user");
@@ -147,12 +148,13 @@ export class OAuthSessionStore {
 }
 
 export function consumeMicrosoftCallback(query, store) {
-    const session = store.consumeAuthorization(query?.state);
+    if (typeof query?.state !== "string") throw badRequest("Invalid OAuth state");
+    const session = store.consumeAuthorization(query.state);
     if (query?.error) {
         const reason = query.error === "access_denied" ? "Microsoft sign-in was denied" : "Microsoft sign-in failed";
         throw badRequest(reason);
     }
-    if (!query?.code) throw badRequest("Missing Microsoft authorization code");
+    if (typeof query.code !== "string" || !query.code.trim()) throw badRequest("Missing Microsoft authorization code");
     return {code: query.code, codeVerifier: session.verifier, context: session.context};
 }
 
