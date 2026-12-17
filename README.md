@@ -332,6 +332,8 @@ curl -X POST http://localhost:3000/debug/decode-token   -H "Authorization: Beare
 | POST   | `/profile/overview`| Combined profile, stats, optional inventory| `x-xbl-token` |
 | GET    | `/titles/recent`   | Recently played (sorted)                   | `x-xbl-token` |
 
+`topCreators` ranks up to five creators using IDs from receipts or inventory entries. The overview prefers Minecraft entitlements when PlayFab has more inventory pages or yields no creator IDs. The ranking reflects the available items and may be incomplete.
+
 ### Presence & People
 | Method | Endpoint                   | Description                         | Headers       |
 |-------:|----------------------------|-------------------------------------|---------------|

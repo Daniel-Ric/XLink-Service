@@ -163,75 +163,55 @@ export async function getMCReportCounter(mcToken) {
     return {hasReachedWarningThreshold: result.hasReachedWarningThreshold};
 }
 
-export function extractReceiptEntitlements(rawReceipt) {
-    if (!rawReceipt) return null;
-    if (typeof rawReceipt === "string") {
-        const trimmed = rawReceipt.trim();
-        if (!trimmed) return null;
-        const normalized = trimmed.replace(/^(bearer|jwt)\s+/i, "");
-        if (!normalized) return null;
-        if (normalized.startsWith("{") || normalized.startsWith("[")) {
-            try {
-                const parsed = JSON.parse(normalized);
-                return parsed?.Receipt?.Entitlements || parsed?.receipt?.entitlements || parsed?.entitlements || null;
-            } catch {
-                return null;
-            }
-        }
-        const decoded = jwtLib.decode(normalized, {complete: true, json: true});
-        const payload = decoded?.payload || decoded;
-        const decodedEnts = payload?.Receipt?.Entitlements || payload?.Receipt?.entitlements || payload?.receipt?.entitlements || payload?.Entitlements || payload?.entitlements || null;
-        if (Array.isArray(decodedEnts)) return decodedEnts;
-        const receiptValue = payload?.Receipt ?? payload?.receipt ?? null;
-        if (typeof receiptValue === "string") {
-            try {
-                const parsed = JSON.parse(receiptValue);
-                return parsed?.Receipt?.Entitlements || parsed?.Receipt?.entitlements || parsed?.receipt?.entitlements || parsed?.Entitlements || parsed?.entitlements || null;
-            } catch {
-                return null;
-            }
-        }
-        if (typeof payload === "string") {
-            try {
-                const parsed = JSON.parse(payload);
-                return parsed?.Receipt?.Entitlements || parsed?.Receipt?.entitlements || parsed?.receipt?.entitlements || parsed?.Entitlements || parsed?.entitlements || null;
-            } catch {
-                return null;
-            }
-        }
-        const parts = normalized.split(".");
-        if (parts.length >= 2) {
-            const payloadPart = parts[1];
-            const base64Payload = payloadPart.replace(/-/g, "+").replace(/_/g, "/");
-            const padLength = base64Payload.length % 4;
-            const padded = padLength ? base64Payload.padEnd(base64Payload.length + (4 - padLength), "=") : base64Payload;
-            try {
-                const parsed = JSON.parse(Buffer.from(padded, "base64").toString("utf8"));
-                return parsed?.Receipt?.Entitlements || parsed?.Receipt?.entitlements || parsed?.receipt?.entitlements || parsed?.Entitlements || parsed?.entitlements || null;
-            } catch {
-                return null;
-            }
-        }
-        if (!normalized.includes(".")) {
-            try {
-                const parsed = JSON.parse(Buffer.from(normalized, "base64").toString("utf8"));
-                return parsed?.Receipt?.Entitlements || parsed?.Receipt?.entitlements || parsed?.receipt?.entitlements || parsed?.Entitlements || parsed?.entitlements || null;
-            } catch {
-                return null;
-            }
-        }
+function decodeReceipt(value) {
+    const normalized = value.trim().replace(/^(bearer|jwt)\s+/i, "");
+    if (!normalized) return null;
+    try {
+        if (normalized.startsWith("{") || normalized.startsWith("[")) return JSON.parse(normalized);
+        const decoded = jwtLib.decode(normalized, {json: true});
+        if (decoded) return decoded;
+        const payload = normalized.includes(".") ? normalized.split(".")[1] : normalized;
+        return JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    } catch {
         return null;
     }
-    if (typeof rawReceipt === "object") {
-        const direct = rawReceipt?.Receipt?.Entitlements || rawReceipt?.Receipt?.entitlements || rawReceipt?.receipt?.entitlements || rawReceipt?.Entitlements || rawReceipt?.entitlements || null;
-        if (Array.isArray(direct)) return direct;
-        const nested = rawReceipt?.Receipt ?? rawReceipt?.receipt ?? null;
-        if (nested && nested !== rawReceipt) {
-            return extractReceiptEntitlements(nested);
+}
+
+export function extractReceiptEntitlements(rawReceipt) {
+    let receipt = rawReceipt;
+    while (receipt) {
+        if (typeof receipt === "string") {
+            receipt = decodeReceipt(receipt);
+            continue;
         }
-        return null;
+        const nested = receipt.Receipt ?? receipt.receipt;
+        const entries = nested?.Entitlements ?? nested?.entitlements ?? receipt.Entitlements ?? receipt.entitlements;
+        if (Array.isArray(entries)) return entries;
+        if (nested === receipt) break;
+        receipt = nested;
     }
     return null;
+}
+
+export function getTopCreators(items, limit = 5) {
+    const counts = new Map();
+    function creatorId(item) {
+        const id = item?.creatorId ?? item?.CreatorId ?? item?.creatorID;
+        if (typeof id === "string" && id.trim()) return id;
+        if (typeof id === "number" && id) return String(id);
+    }
+    for (const item of items) {
+        const entitlements = creatorId(item) ? [item] : extractReceiptEntitlements(item?.Receipt ?? item?.receipt);
+        if (!Array.isArray(entitlements)) continue;
+        for (const entitlement of entitlements) {
+            const id = creatorId(entitlement);
+            if (id) counts.set(id, (counts.get(id) || 0) + 1);
+        }
+    }
+    const top = Array.from(counts, ([creatorId, count]) => ({creatorId, count}))
+        .sort((a, b) => b.count - a.count)
+        .slice(0, limit);
+    return {totalCreators: counts.size, top};
 }
 
 export async function getMCBalances(mcToken) {

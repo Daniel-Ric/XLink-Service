@@ -6,7 +6,7 @@ import {
     getEntityToken, getInventoryEntity, getPlayFabInventory, getPlayFabTransactionHistory, getPlayFabTransactions,
     loginWithXbox, sixMonthsLater
 } from "../services/playfab.service.js";
-import {extractReceiptEntitlements, getMCBalances, getMCCapesPage, getMCInventory, getMCSubscriptions} from "../services/minecraft.service.js";
+import {getMCBalances, getMCCapesPage, getMCInventory, getMCSubscriptions, getTopCreators} from "../services/minecraft.service.js";
 import {badRequest} from "../utils/httpError.js";
 import {assertTokenBinding} from "../utils/tokenBinding.js";
 
@@ -166,7 +166,8 @@ router.get("/minecraft", jwtMiddleware, asyncHandler(async (req, res) => {
     if (!mcToken) throw badRequest("Missing x-mc-token header");
     assertTokenBinding(req.user, "minecraft", mcToken);
     const rawInclude = req.query.includeReceipt ?? req.query.IncludeReceipt ?? (req.body && (req.body.includeReceipt ?? req.body.IncludeReceipt));
-    const includeReceipt = String(rawInclude ?? "false").toLowerCase() === "true";
+    const {value: includeReceipt, error} = Joi.boolean().default(false).validate(rawInclude);
+    if (error) throw badRequest("includeReceipt must be a boolean");
     const entitlements = await getMCInventory(mcToken, includeReceipt);
     res.json({count: entitlements.length, entitlements});
 }));
@@ -297,33 +298,8 @@ router.get("/minecraft/creators/top", jwtMiddleware, asyncHandler(async (req, re
     const {value, error} = schema.validate(req.query);
     if (error) throw badRequest(error.message);
 
-    const limit = value.limit;
     const ents = await getMCInventory(mcToken, true);
-
-    const counts = {};
-    for (const e of (ents || [])) {
-        const directCreator = e?.creatorId ?? e?.CreatorId ?? e?.creatorID ?? null;
-        if (directCreator) {
-            counts[directCreator] = (counts[directCreator] || 0) + 1;
-            continue;
-        }
-        const rawReceipt = e?.Receipt ?? e?.receipt ?? null;
-        const recEnts = extractReceiptEntitlements(rawReceipt);
-        if (!Array.isArray(recEnts)) continue;
-
-        for (const re of recEnts) {
-            const cid = re?.CreatorId ?? re?.creatorId ?? re?.creatorID ?? null;
-            if (!cid) continue;
-            counts[cid] = (counts[cid] || 0) + 1;
-        }
-    }
-
-    const top = Object.entries(counts)
-        .map(([creatorId, count]) => ({creatorId, count}))
-        .sort((a, b) => b.count - a.count)
-        .slice(0, limit);
-
-    res.json({totalCreators: Object.keys(counts).length, top});
+    res.json(getTopCreators(ents, value.limit));
 }));
 
 /**

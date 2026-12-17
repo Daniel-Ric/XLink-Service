@@ -4,12 +4,19 @@ import {jwtMiddleware} from "../utils/jwt.js";
 import {asyncHandler} from "../utils/async.js";
 import {getProfileSettings, getTitleHub, getXboxStats} from "../services/xbox.service.js";
 import {getInventoryEntity, getPlayFabInventory} from "../services/playfab.service.js";
-import {getMCInventory, getMCToken} from "../services/minecraft.service.js";
+import {getMCInventory, getMCToken, getTopCreators} from "../services/minecraft.service.js";
 import {badGateway, badRequest} from "../utils/httpError.js";
 import {assertTokenBinding} from "../utils/tokenBinding.js";
-import jwtLib from "jsonwebtoken";
 
 const router = express.Router();
+
+function inventoryItems(items, includeReceipt, service) {
+    if (!Array.isArray(items) || items.some(item => !item || typeof item !== "object" || Array.isArray(item))) {
+        throw badGateway(`${service} returned an invalid inventory response`);
+    }
+    if (includeReceipt) return items;
+    return items.map(({Receipt, receipt, ...rest}) => rest);
+}
 
 /**
  * @swagger
@@ -165,37 +172,19 @@ router.post("/overview", jwtMiddleware, asyncHandler(async (req, res) => {
     }
 
     let playfab = null;
+    let entityData;
+    let hasMoreItems = false;
     let mcInventory = null;
     let topCreators = [];
 
     if (value.sessionTicket) {
-        const entityData = await getInventoryEntity(value.sessionTicket, req.user.playFabId, value);
+        entityData = await getInventoryEntity(value.sessionTicket, req.user.playFabId, value);
         const pfInv = await getPlayFabInventory(entityData);
-        const pfItemsRaw = pfInv.Items;
-        const pfItems = value.includeReceipt ? pfItemsRaw : pfItemsRaw.map(it => {
-            const {Receipt, receipt, ...rest} = it;
-            return rest;
-        });
-        playfab = {entity: entityData.Entity, itemsCount: pfItemsRaw.length, items: pfItems, continuationToken: pfInv.ContinuationToken || null};
+        const pfItems = inventoryItems(pfInv?.Items, value.includeReceipt, "PlayFab");
+        playfab = {entity: entityData.Entity, itemsCount: pfItems.length, items: pfItems, continuationToken: pfInv.ContinuationToken || null};
 
-        const counts = {};
-        for (const it of pfItemsRaw) {
-            const rec = it.Receipt;
-            if (typeof rec !== "string") continue;
-            const decoded = jwtLib.decode(rec);
-            const ents = decoded?.Receipt?.Entitlements;
-            if (Array.isArray(ents)) {
-                for (const e of ents) {
-                    const cid = e.CreatorId;
-                    if (!cid) continue;
-                    counts[cid] = (counts[cid] || 0) + 1;
-                }
-            }
-        }
-        topCreators = Object.entries(counts)
-            .map(([creatorId, count]) => ({creatorId, count}))
-            .sort((a, b) => b.count - a.count)
-            .slice(0, 5);
+        hasMoreItems = Boolean(pfInv.ContinuationToken);
+        topCreators = getTopCreators(pfInv.Items).top;
 
         if (!mcToken) {
             mcToken = await getMCToken(value.sessionTicket);
@@ -203,13 +192,11 @@ router.post("/overview", jwtMiddleware, asyncHandler(async (req, res) => {
     }
 
     if (mcToken) {
-        mcInventory = await getMCInventory(mcToken, value.includeReceipt);
-        if (!Array.isArray(mcInventory)) throw badGateway("Minecraft returned an incomplete inventory response");
-        if (!value.includeReceipt) {
-            mcInventory = mcInventory.map(e => {
-                const {Receipt, receipt, ...rest} = e;
-                return rest;
-            });
+        const entitlements = await getMCInventory(mcToken, value.includeReceipt);
+        mcInventory = inventoryItems(entitlements, value.includeReceipt, "Minecraft");
+        if (hasMoreItems || !topCreators.length) {
+            const {top} = getTopCreators(entitlements);
+            if (top.length) topCreators = top;
         }
     }
 
