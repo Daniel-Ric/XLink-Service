@@ -2,7 +2,7 @@
   "info": {
     "name": "XLink-Service API (Xbox + Minecraft) – Postman Collection",
     "_postman_id": "f6f0a9ad-8b9a-4a2f-8b9f-ult-000000000001",
-    "description": "A comprehensive Postman collection for the local REST API in your project. Includes ALL routes, extensive variables, examples, workflows, pre-request scripts, tests, dynamic helpers, and Postman Visualizer examples.\n\nAssumptions:\n- Server runs at http://localhost:3000\n- JWT secret is configured and you'll obtain a JWT via /auth/callback.\n- Xbox Live / PlayFab / Minecraft tokens are returned by /auth/callback.\n\nTips:\n- Use the folders in order (Health → Auth → Lookup → Profile → Titles → Captures → People → Presence → Achievements → Stats → Inventory → PlayFab → Minecraft → Debug → Workflows → Negative Tests → Utilities & Visualizers).\n- Collection-level auth uses Bearer {{jwt}}. Many routes also require header x-xbl-token ({{x_xbl_token}}) and some require x-mc-token ({{x_mc_token}}).\n- Tests save important values (jwt, x_xbl_token, xblToken, x_mc_token, x_playfab_token, x_redeem_token, sessionTicket, playFabId, xuid) into collection variables automatically.",
+    "description": "A comprehensive Postman collection for the local REST API in your project. Includes ALL routes, extensive variables, examples, workflows, pre-request scripts, tests, dynamic helpers, and Postman Visualizer examples.\n\nAssumptions:\n- Server runs at http://localhost:3000\n- JWT secret is configured and you'll obtain a JWT via /auth/callback.\n- Xbox Live / PlayFab / Minecraft tokens are returned by /auth/callback.\n\nTips:\n- Use the folders in order (Health → Auth → Lookup → Profile → Titles → Captures → People → Presence → Achievements → Stats → Inventory → PlayFab → Minecraft → Debug → Workflows → Negative Tests → Utilities & Visualizers).\n- Collection-level auth uses Bearer {{jwt}}. Many routes also require header x-xbl-token ({{x_xbl_token}}) and some require x-mc-token ({{x_mc_token}}).\n- Tests save important values (jwt, x_xbl_token, xblToken, x_mc_token, x_playfab_token, x_redeem_token, sessionTicket, playFabId, xuid) into collection variables automatically.\n- Inbox actions and gift responses are skipped until inbox_action matches the exact path of the intended request. Destructive examples also require editing confirm to true.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "version": {
       "major": 2,
@@ -26,22 +26,17 @@
       "script": {
         "type": "text/javascript",
         "exec": [
-          "// Collection-level Pre-Request Script",
           "(function () {",
-          "  // Add dynamic default headers if variables are set",
           "  const addHeader = (k, v) => { if (!v) return; if (!pm.request.headers.has(k)) pm.request.headers.add({ key: k, value: v }); };",
           "  addHeader('Accept', 'application/json');",
           "  addHeader('Accept-Language', pm.collectionVariables.get('accept_language'));",
-          "  // Auto-add XBL token to XBL-backed routes (best effort)",
           "  const needsXbl = pm.request.url.toString().match(/\\/(presence|profile|titles|captures|people|achievements|stats|lookup)/);",
           "  const xbl = pm.collectionVariables.get('x_xbl_token');",
           "  if (needsXbl && xbl && !pm.request.headers.has('x-xbl-token')) { pm.request.headers.add({ key: 'x-xbl-token', value: xbl }); }",
-          "  // Auto-add MC token for inventory endpoints",
           "  if (pm.request.url.toString().includes('/inventory/minecraft') && !pm.request.headers.has('x-mc-token')) {",
           "    const mc = pm.collectionVariables.get('x_mc_token');",
           "    if (mc) pm.request.headers.add({ key: 'x-mc-token', value: mc });",
           "  }",
-          "  // Helper: nowISO variable",
           "  pm.variables.set('nowISO', new Date().toISOString());",
           "})();"
         ]
@@ -52,7 +47,6 @@
       "script": {
         "type": "text/javascript",
         "exec": [
-          "// Collection-level Tests",
           "pm.test('Status code is < 500', function () {",
           "  pm.expect(pm.response.code).to.be.below(500);",
           "});"
@@ -299,6 +293,12 @@
       "value": "",
       "type": "string",
       "description": "Option ID from the selected feedback question."
+    },
+    {
+      "key": "inbox_action",
+      "value": "",
+      "type": "string",
+      "description": "One-time permission for one exact path, e.g. /messaging/inbox/read. Clear by default. Review the request before enabling it."
     },
     {
       "key": "rta_subscription_id",
@@ -4748,8 +4748,24 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"giftId\": \"{{gift_id}}\"\n}"
+            },
+            "description": "Accept a pending gift. Set inbox_action to /gifting/accept for one request."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get('inbox_action') !== '/gifting/accept') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('inbox_action', '');",
+                  "}"
+                ]
+              }
             }
-          }
+          ]
         },
         {
           "name": "POST /gifting/decline",
@@ -4770,7 +4786,7 @@
               "mode": "raw",
               "raw": "{\n  \"giftId\": \"{{gift_id}}\",\n  \"confirm\": false\n}"
             },
-            "description": "Decline a pending gift. Check the gift status before retrying. Set confirm to true after reviewing the request."
+            "description": "Decline a pending gift. Check the gift status before retrying. Set inbox_action to /gifting/decline for one request. Set confirm to true after reviewing the request."
           },
           "event": [
             {
@@ -4778,7 +4794,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.execution.skipRequest();"
+                  "if (pm.collectionVariables.get('inbox_action') !== '/gifting/decline') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('inbox_action', '');",
+                  "}"
                 ]
               }
             }
@@ -4788,7 +4808,7 @@
     },
     {
       "name": "20) Minecraft Inbox",
-      "description": "Use the bearer JWT from the same login. Minecraft messages use x-mc-token and Realms invitations use x-xbl-user-token. Browse first, then copy the required IDs into collection variables. For raw messaging calls, enable one session header to resume a session. x-mc-session-id takes precedence over Session-Id.",
+      "description": "Use the bearer JWT from the same login. Minecraft messages use x-mc-token and Realms invitations use x-xbl-user-token. Browse first, then copy the required IDs into collection variables. For raw messaging calls, enable one session header to resume a session. x-mc-session-id takes precedence over Session-Id. To run one write, set inbox_action to its exact path and send the request individually. The pre-request script clears this permission before sending.",
       "item": [
         {
           "name": "POST /messaging/inbox",
@@ -5260,7 +5280,7 @@
                 "read"
               ]
             },
-            "description": "Mark a message as read by instanceId. An optional category narrows the lookup."
+            "description": "Mark a message as read by instanceId. An optional category narrows the lookup. Set inbox_action to /messaging/inbox/read for one request."
           },
           "event": [
             {
@@ -5268,7 +5288,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.execution.skipRequest();"
+                  "if (pm.collectionVariables.get('inbox_action') !== '/messaging/inbox/read') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('inbox_action', '');",
+                  "}"
                 ]
               }
             }
@@ -5322,7 +5346,7 @@
                 "delete"
               ]
             },
-            "description": "Permanently delete a message by instanceId. An optional category narrows the lookup. Set confirm to true after reviewing the request."
+            "description": "Permanently delete a message by instanceId. An optional category narrows the lookup. Set inbox_action to /messaging/inbox/delete for one request. Set confirm to true after reviewing the request."
           },
           "event": [
             {
@@ -5330,7 +5354,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.execution.skipRequest();"
+                  "if (pm.collectionVariables.get('inbox_action') !== '/messaging/inbox/delete') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('inbox_action', '');",
+                  "}"
                 ]
               }
             }
@@ -5384,7 +5412,7 @@
                 "click"
               ]
             },
-            "description": "Report the chosen button ID on this message. Optional field category."
+            "description": "Report the chosen button ID on this message. Optional field category. Set inbox_action to /messaging/inbox/click for one request."
           },
           "event": [
             {
@@ -5392,7 +5420,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.execution.skipRequest();"
+                  "if (pm.collectionVariables.get('inbox_action') !== '/messaging/inbox/click') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('inbox_action', '');",
+                  "}"
                 ]
               }
             }
@@ -5446,7 +5478,7 @@
                 "submit"
               ]
             },
-            "description": "Submit the selected feedback option ID for this message. Optional field category."
+            "description": "Submit the selected feedback option ID for this message. Optional field category. Set inbox_action to /messaging/inbox/submit for one request."
           },
           "event": [
             {
@@ -5454,7 +5486,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.execution.skipRequest();"
+                  "if (pm.collectionVariables.get('inbox_action') !== '/messaging/inbox/submit') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('inbox_action', '');",
+                  "}"
                 ]
               }
             }
@@ -5508,7 +5544,7 @@
                 "settings"
               ]
             },
-            "description": "Update the message and invitation notification badges. Review both values first."
+            "description": "Update the message and invitation notification badges. Review both values first. Set inbox_action to /messaging/inbox/settings for one request."
           },
           "event": [
             {
@@ -5516,7 +5552,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.execution.skipRequest();"
+                  "if (pm.collectionVariables.get('inbox_action') !== '/messaging/inbox/settings') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('inbox_action', '');",
+                  "}"
                 ]
               }
             }
@@ -5570,7 +5610,7 @@
                 "read-all"
               ]
             },
-            "description": "Mark all messages as read. Set confirm to true after reviewing the request."
+            "description": "Mark all messages as read. Set inbox_action to /messaging/inbox/read-all for one request. Set confirm to true after reviewing the request."
           },
           "event": [
             {
@@ -5578,7 +5618,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.execution.skipRequest();"
+                  "if (pm.collectionVariables.get('inbox_action') !== '/messaging/inbox/read-all') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('inbox_action', '');",
+                  "}"
                 ]
               }
             }
@@ -5632,7 +5676,7 @@
                 "delete-all-read"
               ]
             },
-            "description": "Permanently delete all read messages across categories. Set confirm to true after reviewing the request."
+            "description": "Permanently delete all read messages across categories. Set inbox_action to /messaging/inbox/delete-all-read for one request. Set confirm to true after reviewing the request."
           },
           "event": [
             {
@@ -5640,7 +5684,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.execution.skipRequest();"
+                  "if (pm.collectionVariables.get('inbox_action') !== '/messaging/inbox/delete-all-read') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('inbox_action', '');",
+                  "}"
                 ]
               }
             }
@@ -5694,7 +5742,7 @@
                 "event"
               ]
             },
-            "description": "Send one event or an events array. Impression, ControlImpression, Dismiss and Delete require instanceId and reportId from the same message. Click also needs buttonId and Submit needs sentimentSubmittedOption. SettingsUpdate uses inboxSettings with showMessageBadges and showInvitationBadges. ReadAll and DeleteAllRead require confirm set to true per event. Use the dedicated endpoints for routine changes."
+            "description": "Send one event or an events array. Impression, ControlImpression, Dismiss and Delete require instanceId and reportId from the same message. Click also needs buttonId and Submit needs sentimentSubmittedOption. SettingsUpdate uses inboxSettings with showMessageBadges and showInvitationBadges. ReadAll and DeleteAllRead require confirm set to true per event. Use the dedicated endpoints for routine changes. Set inbox_action to /messaging/inbox/event for one request."
           },
           "event": [
             {
@@ -5702,7 +5750,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.execution.skipRequest();"
+                  "if (pm.collectionVariables.get('inbox_action') !== '/messaging/inbox/event') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('inbox_action', '');",
+                  "}"
                 ]
               }
             },
@@ -5794,7 +5846,7 @@
                 "accept"
               ]
             },
-            "description": "Accept one Realms invitation by invitationId. Set confirm to true after reviewing the request."
+            "description": "Accept one Realms invitation by invitationId. Set inbox_action to /messaging/inbox/invites/accept for one request. Set confirm to true after reviewing the request."
           },
           "event": [
             {
@@ -5802,7 +5854,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.execution.skipRequest();"
+                  "if (pm.collectionVariables.get('inbox_action') !== '/messaging/inbox/invites/accept') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('inbox_action', '');",
+                  "}"
                 ]
               }
             }
@@ -5845,7 +5901,7 @@
                 "reject"
               ]
             },
-            "description": "Reject one Realms invitation by invitationId. Set confirm to true after reviewing the request."
+            "description": "Reject one Realms invitation by invitationId. Set inbox_action to /messaging/inbox/invites/reject for one request. Set confirm to true after reviewing the request."
           },
           "event": [
             {
@@ -5853,7 +5909,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.execution.skipRequest();"
+                  "if (pm.collectionVariables.get('inbox_action') !== '/messaging/inbox/invites/reject') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('inbox_action', '');",
+                  "}"
                 ]
               }
             }
@@ -5896,7 +5956,7 @@
                 "delete"
               ]
             },
-            "description": "Delete an accepted, rejected or expired Realms invitation. Set confirm to true after reviewing the request."
+            "description": "Delete an accepted, rejected or expired Realms invitation. Set inbox_action to /messaging/inbox/invites/delete for one request. Set confirm to true after reviewing the request."
           },
           "event": [
             {
@@ -5904,7 +5964,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.execution.skipRequest();"
+                  "if (pm.collectionVariables.get('inbox_action') !== '/messaging/inbox/invites/delete') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('inbox_action', '');",
+                  "}"
                 ]
               }
             }

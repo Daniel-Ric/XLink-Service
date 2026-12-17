@@ -432,6 +432,8 @@ In `/event`, `Impression`, `ControlImpression`, `Dismiss`, `Delete`, `Click` and
 
 **Realms invitations** use a bearer JWT and `x-xbl-user-token` containing the `xblToken` from the same login. Sign in again if the JWT predates this binding. `POST /messaging/inbox/invites` returns the Realms list and accepts `{"pendingOnly":true}`. To include the list and its normalized messages in the main Inbox, send `{"includeInvites":true}` with both token headers. Game invitations delivered via live multiplayer events are outside the Realms list. Use `/invites/accept`, `/invites/reject` or `/invites/delete` with `invitationId` and `confirm: true`. Deletion is restricted to accepted, rejected or expired invitations.
 
+In Postman, set the collection variable `inbox_action` to the exact path of the intended write request for a single execution. Review the selected IDs and explicitly set `confirm` where required. The collection skips these writes by default.
+
 **Subscriptions and report status** require a bearer JWT and its matching `x-mc-token`. The subscription route reads `/api/v1.0/subscriptions/client/state` from Minecraft Entitlements. Each entry in `products` has the upstream product key in `type`, a readable `name` that falls back to the key, and separate `active` and `expired` lists. A missing list is `null`. An empty list means the service returned no entries for that status. The service may omit older subscriptions.
 
 Subscription entries contain `id`, `sku`, `expirationDate`, `friendlyId`, `marketplace` and `sources`. Missing text fields are `null`. xLink merges active entries with the same nonempty ID within a product. The `sources` array identifies the `platform` view, the `global` view or both. Expired entries come from the global view.
