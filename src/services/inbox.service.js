@@ -3,6 +3,7 @@ import {
     inboxMessageKey,
     marketplaceInboxMessages,
     retrieveMarketplaceMessages,
+    sendMarketplaceMessageEvents,
     startMarketplaceMessagingSession
 } from "./minecraft.service.js";
 
@@ -167,4 +168,33 @@ export async function getInboxMessage(mcToken, options) {
     if (options.instanceId && matches.length > 1) throw conflict("Ambiguous instanceId. Include the message id");
     const message = matches.sort((a, b) => timestamp(b.dateReceived) - timestamp(a.dateReceived))[0];
     return {sessionHeaderId, data: {sessionId: data.sessionId, continuationToken: data.continuationToken, message}};
+}
+
+function hasButton(message, buttonId) {
+    const buttons = message.buttons ?? message.messageText?.buttons;
+    if (Array.isArray(buttons) && buttons.some(button => button?.id === buttonId)) return true;
+    if (buttons && typeof buttons === "object" && !Array.isArray(buttons) && Object.hasOwn(buttons, buttonId)) return true;
+    return Array.isArray(message.messageItemList) && message.messageItemList.some(item => item?.button?.id === buttonId);
+}
+
+export async function updateInboxMessage(mcToken, options, action) {
+    const {data, sessionHeaderId} = await getInboxMessage(mcToken, options);
+    const {message, sessionId, continuationToken} = data;
+    const {instanceId, reportId} = message;
+    if (categoryKey(message.inboxCategory) === "invites") throw conflict("Use invitation actions for invites");
+    if (action === "Delete" && (!message.canDelete || options.confirm !== true)) throw conflict("Cannot delete this message");
+    if (action === "Read" && message.read) return {sessionHeaderId, data: {sessionId, message, changed: false}};
+    if (!instanceId || !reportId) throw conflict("Missing messaging event identifiers");
+    if (action === "Click" && !hasButton(message, options.buttonId)) {
+        throw badRequest("Unknown message button");
+    }
+    if (action === "Submit" && (message.template !== "SentimentQuestion" ||
+        !message.options?.some(option => option.id === options.sentimentSubmittedOption))) {
+        throw badRequest("Unknown feedback option");
+    }
+    const eventType = action === "Read" ? (message.isControl ? "ControlImpression" : "Impression") : action;
+    return sendMarketplaceMessageEvents(mcToken, {
+        eventType, sessionId, sessionHeaderId, continuationToken, instanceId, reportId,
+        buttonId: options.buttonId, sentimentSubmittedOption: options.sentimentSubmittedOption
+    });
 }

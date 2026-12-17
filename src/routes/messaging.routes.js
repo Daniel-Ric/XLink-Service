@@ -13,7 +13,7 @@ import {
     sendMarketplaceMessageEvents,
     startMarketplaceMessagingSession
 } from "../services/minecraft.service.js";
-import {getInboxMessage, getMarketplaceInbox} from "../services/inbox.service.js";
+import {getInboxMessage, getMarketplaceInbox, updateInboxMessage} from "../services/inbox.service.js";
 
 const router = express.Router();
 const sessionId = Joi.string().pattern(/^[\x21-\x7e]{1,256}$/);
@@ -21,8 +21,10 @@ const eventDateTime = Joi.string().isoDate().strict().pattern(/T.*(?:Z|[+-]\d\d:
 const continuationToken = Joi.string().max(65536).allow("");
 const category = Joi.string().trim().pattern(/^[A-Za-z0-9][A-Za-z0-9_ -]{0,63}$/);
 const identifier = Joi.string().trim().max(4096);
+const confirm = Joi.boolean().valid(true).strict().required();
 const session = {sessionId, continuationToken, sessionContext: Joi.string().allow("")};
 const start = {...session, previousSessionId: Joi.string()};
+const target = {id: identifier, instanceId: identifier.required(), category};
 const eventFields = {
     sessionId,
     eventDateTime,
@@ -58,6 +60,10 @@ function messagingHandler(action, fields) {
     });
 }
 
+function messageAction(action, extra = {}) {
+    return messagingHandler((token, options) => updateInboxMessage(token, options, action), {...target, ...extra});
+}
+
 router.use(jwtMiddleware);
 
 router.post(["/inbox/start", "/session/start"], messagingHandler(startMarketplaceMessagingSession, start));
@@ -74,6 +80,10 @@ router.post("/inbox", messagingHandler(getMarketplaceInbox, {
 router.post("/inbox/message", messagingHandler(getInboxMessage, Joi.object({
     id: identifier, instanceId: identifier, category
 }).or("id", "instanceId")));
+router.post("/inbox/read", messageAction("Read"));
+router.post("/inbox/delete", messageAction("Delete", {confirm}));
+router.post("/inbox/click", messageAction("Click", {buttonId: identifier.required()}));
+router.post("/inbox/submit", messageAction("Submit", {sentimentSubmittedOption: identifier.required()}));
 router.post("/inbox/event", messagingHandler(sendMarketplaceMessageEvents, events));
 
 export default router;

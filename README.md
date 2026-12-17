@@ -415,10 +415,14 @@ All paths below are POST requests relative to `/messaging/inbox`.
 | `/refresh` | Pass the current `sessionId` and global `continuationToken` for updates. |
 | `/retrieve` | Pass `category`, the current `sessionId` and that category's `continuationToken` for one page. |
 | `/message` | Fetch by `instanceId` or `id` without changing read status. With only `id`, selects the newest match. |
+| `/read` | Send the appropriate impression for an unread `instanceId`. A message already read returns `changed: false`. |
+| `/delete` | Permanently delete an eligible `instanceId` with `confirm: true`. |
+| `/click` | Pass `instanceId` and `buttonId` to report a click. The caller handles navigation. |
+| `/submit` | Pass `instanceId` and `sentimentSubmittedOption` using an ID from the feedback options. |
 | `/player-safety` | Read incoming safety messages. This endpoint provides no report history. |
 | `/event` | Send a single event or a nonempty `events` array. Use the event rules below. |
 
-Session routes preserve the original Minecraft envelope. Use `result.id` for the body session ID and send the returned `Session-Id` header as `Session-Id` or `x-mc-session-id`. Refresh and event requests use the global cursor. A retrieve response's `result.continuationToken` only advances its category.
+Session routes preserve the original Minecraft envelope. Use `result.id` for the body session ID and send the returned `Session-Id` header as `Session-Id` or `x-mc-session-id`. Refresh and event requests use the global cursor. A retrieve response's `result.continuationToken` only advances its category. Single-message actions also accept `category` and `id` to narrow the lookup.
 
 The low-level event route preserves direct single-message deletes for existing integrations. Confirm the selected message in your UI before submitting a delete event.
 

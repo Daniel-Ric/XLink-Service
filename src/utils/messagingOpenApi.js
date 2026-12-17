@@ -2,6 +2,7 @@ const text = {type: "string"};
 const id = {...text, minLength: 1};
 const identifier = {...id, maxLength: 4096, pattern: "\\S"};
 const flag = {type: "boolean"};
+const confirm = {...flag, enum: [true]};
 const count = {type: "integer", minimum: 0};
 const sessionId = {...id, maxLength: 256, pattern: "^[!-~]+$"};
 const continuationToken = {...text, maxLength: 65536, description: "Global token from the messaging session or the last event response."};
@@ -134,6 +135,13 @@ export const messagingPaths = {
         {...body(target), anyOf: [{required: ["instanceId"]}, {required: ["id"]}]},
         record({sessionId, continuationToken: {...continuationToken, nullable: true}, message}, ["sessionId", "continuationToken", "message"]),
         "Provide id, instanceId or both. Returns the newest matching message."),
+    "/messaging/inbox/read": operation("Mark one message as read", body(target, ["instanceId"]), {
+        anyOf: [eventResult, record({sessionId, message, changed: {...flag, enum: [false]}}, ["sessionId", "message", "changed"])]
+    }, "Returns changed set to false if the message was already read."),
+    "/messaging/inbox/delete": operation("Delete one message", body({...target, confirm}, ["instanceId", "confirm"])),
+    "/messaging/inbox/click": operation("Report a message button click", body({...target, buttonId}, ["instanceId", "buttonId"])),
+    "/messaging/inbox/submit": operation("Submit a feedback option",
+        body({...target, sentimentSubmittedOption}, ["instanceId", "sentimentSubmittedOption"])),
     "/messaging/inbox/event": operation("Send a messaging event or batch", event, eventResult,
         "Provide a single event or an events array.")
 };
