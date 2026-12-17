@@ -54,7 +54,7 @@ router.post("/:id/subscribe", jwtMiddleware, asyncHandler(async (req, res) => {
 
 router.post("/:id/unsubscribe", jwtMiddleware, asyncHandler(async (req, res) => {
     const schema = Joi.object({
-        subscriptionId: Joi.number().integer().min(0).required()
+        subscriptionId: Joi.number().integer().min(0).max(0xffffffff).required()
     });
     const {value, error} = schema.validate(req.body ?? {});
     if (error) throw badRequest(error.message);

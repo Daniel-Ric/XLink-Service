@@ -113,9 +113,9 @@ const requestContracts = {
             proofKeyJwk: {type: "object", writeOnly: true}
         }
     },
-    "POST /rta/connect": {properties: {}},
-    "POST /rta/{id}/subscribe": {required: ["resourceUri"], properties: {resourceUri: {type: "string", format: "uri", maxLength: 2048}}},
-    "POST /rta/{id}/unsubscribe": {required: ["subscriptionId"], properties: {subscriptionId: {type: "integer", minimum: 0}}},
+    "POST /rta/connect": {properties: {proofKeyJwk: {type: "object", writeOnly: true}}},
+    "POST /rta/{id}/subscribe": {required: ["resourceUri"], properties: {resourceUri: {type: "string", format: "uri", pattern: "^https://", maxLength: 2048}}},
+    "POST /rta/{id}/unsubscribe": {required: ["subscriptionId"], properties: {subscriptionId: {type: "integer", minimum: 0, maximum: 4294967295}}},
     "POST /xsapi/device-token": {
         properties: {
             proofKeyJwk: {type: "object", writeOnly: true}, deviceId: {type: "string"}, deviceType: {type: "string"},

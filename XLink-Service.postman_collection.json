@@ -271,6 +271,12 @@
       "description": "Optional messaging Session-Id. Enable the corresponding header when resuming a session."
     },
     {
+      "key": "rta_subscription_id",
+      "value": "",
+      "type": "string",
+      "description": "Service ID returned by the RTA subscription"
+    },
+    {
       "key": "achievement_cursor",
       "value": "",
       "type": "string",
@@ -3932,7 +3938,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Returns a documented API response', function () { pm.expect(pm.response.code).to.not.equal(404); });",
-                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
+                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });",
+                  "if (pm.response.code === 201) pm.collectionVariables.set('rta_subscription_id', String(pm.response.json().subscription.subscriptionId));"
                 ]
               }
             }
@@ -3956,7 +3963,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"subscriptionId\": 0\n}",
+              "raw": "{\n  \"subscriptionId\": \"{{rta_subscription_id}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3974,7 +3981,7 @@
                 "unsubscribe"
               ]
             },
-            "description": "Generated coverage request for POST /rta/:param/unsubscribe. Review the endpoint-specific variables before execution."
+            "description": "Use the subscription ID from the same open RTA connection."
           },
           "event": [
             {
@@ -4033,7 +4040,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Returns a documented API response', function () { pm.expect(pm.response.code).to.not.equal(404); });",
-                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
+                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });",
+                  "if (pm.response.code === 201) pm.collectionVariables.set('rta_connection_id', pm.response.json().connection.id);"
                 ]
               }
             }

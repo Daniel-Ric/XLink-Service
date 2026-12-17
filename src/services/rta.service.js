@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import {badRequest, internal, notFound} from "../utils/httpError.js";
+import {badGateway, badRequest, conflict, HttpError, internal, notFound} from "../utils/httpError.js";
 import {env} from "../config/env.js";
 import {resolveNsal} from "./xsapiNsal.service.js";
 import {signXboxRequest} from "./xsapiCrypto.service.js";
@@ -26,9 +26,8 @@ function normalizeMessage(data) {
     return String(data || "");
 }
 
-function makeError(status, payload) {
-    const message = payload?.[0]?.Message || payload?.[0]?.message || payload?.[0] || `RTA status ${status}`;
-    return new Error(typeof message === "string" ? message : JSON.stringify(message));
+function isUint32(value) {
+    return Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
 }
 
 export class RtaConnection {
@@ -41,10 +40,7 @@ export class RtaConnection {
         this.touchedAt = this.createdAt;
         this.expiresAt = this.createdAt + ttlMs;
         this.state = "created";
-        this.seq = {
-            [TYPE_SUBSCRIBE]: 0,
-            [TYPE_UNSUBSCRIBE]: 0
-        };
+        this.sequence = 0;
         this.expected = new Map();
         this.subscriptions = new Map();
         this.events = [];
@@ -87,30 +83,24 @@ export class RtaConnection {
             const ws = new WebSocketClient(CONNECT_WS_URL, SUBPROTOCOL, {headers});
             this.ws = ws;
             const timeout = setTimeout(() => {
-                reject(new Error("RTA connect timeout"));
-                try {
-                    ws.close();
-                } catch {
-                }
+                reject(badGateway("RTA connect timeout"));
+                this.close();
             }, 15000);
             ws.addEventListener("open", () => {
                 clearTimeout(timeout);
+                if (this.state !== "connecting") return;
                 this.state = "open";
                 resolve();
             }, {once: true});
-            ws.addEventListener("error", (event) => {
+            ws.addEventListener("error", () => {
                 clearTimeout(timeout);
-                const err = event?.error || new Error("RTA websocket error");
-                if (this.state === "connecting") reject(err);
-                this.pushEvent("error", {message: err.message});
+                if (this.state === "connecting") reject(badGateway("RTA websocket error"));
+                this.pushEvent("error", {message: "RTA websocket error"});
             });
             ws.addEventListener("close", (event) => {
-                this.state = "closed";
-                for (const {reject: rejectPending, timer} of this.expected.values()) {
-                    clearTimeout(timer);
-                    rejectPending(new Error("RTA connection closed"));
-                }
-                this.expected.clear();
+                clearTimeout(timeout);
+                reject(badGateway("RTA connection closed before opening"));
+                this.markClosed();
                 this.pushEvent("close", {code: event.code, reason: event.reason});
             });
             ws.addEventListener("message", (event) => this.handleMessage(event.data));
@@ -123,28 +113,47 @@ export class RtaConnection {
         let message;
         try {
             message = JSON.parse(normalizeMessage(data));
-        } catch (err) {
-            this.pushEvent("decode_error", {message: err.message, raw: normalizeMessage(data)});
+        } catch {
+            this.pushEvent("decode_error", {message: "Invalid RTA JSON"});
+            return;
+        }
+        if (!Array.isArray(message) || !isUint32(message[0])) {
+            this.pushEvent("decode_error", {message: "Invalid RTA message"});
             return;
         }
         const type = message[0];
         if (type === TYPE_SUBSCRIBE || type === TYPE_UNSUBSCRIBE) {
             const sequence = message[1];
             const status = message[2];
-            const payload = message.slice(3);
+            if (!isUint32(sequence)) {
+                this.pushEvent("decode_error", {message: "Invalid RTA sequence"});
+                return;
+            }
             const key = `${type}:${sequence}`;
             const pending = this.expected.get(key);
             if (!pending) return;
             clearTimeout(pending.timer);
             this.expected.delete(key);
-            if (status !== STATUS_OK) {
-                pending.reject(makeError(status, payload));
+            if (!isUint32(status) || (type === TYPE_SUBSCRIBE && status === STATUS_OK && !isUint32(message[3]))) {
+                pending.reject(badGateway("Invalid RTA response"));
                 return;
             }
-            pending.resolve(payload);
+            if (status !== STATUS_OK) {
+                pending.reject(badGateway(`RTA status ${status}`));
+                return;
+            }
+            if (type === TYPE_SUBSCRIBE) {
+                const subscription = {subscriptionId: message[3], resourceUri: pending.value, custom: message[4]};
+                this.subscriptions.set(subscription.subscriptionId, {sequence, subscription});
+                pending.resolve(subscription);
+            } else {
+                this.subscriptions.delete(pending.value);
+                pending.resolve({ok: true, subscriptionId: pending.value});
+            }
             return;
         }
         if (type === TYPE_EVENT) {
+            if (!this.subscriptions.has(message[1])) return;
             this.pushEvent("event", {
                 subscriptionId: message[1],
                 custom: message[2]
@@ -169,41 +178,44 @@ export class RtaConnection {
         if (this.events.length > 500) this.events.splice(0, this.events.length - 500);
     }
 
-    call(type, payload = []) {
+    call(type, sequence, value) {
         if (this.state !== "open" || this.ws?.readyState !== this.WebSocketImpl.OPEN) {
             throw badRequest("RTA connection is not open");
         }
         this.touch();
-        const sequence = ++this.seq[type];
         const key = `${type}:${sequence}`;
-        const message = [type, sequence, ...payload];
+        if (this.expected.has(key)) throw conflict("RTA request already pending");
+        const message = [type, sequence, value];
         return new Promise((resolve, reject) => {
             const timer = setTimeout(() => {
                 this.expected.delete(key);
-                reject(new Error("RTA call timeout"));
+                reject(badGateway("RTA call timeout"));
             }, 15000);
-            this.expected.set(key, {resolve, reject, timer});
-            this.ws.send(JSON.stringify(message));
+            this.expected.set(key, {type, value, resolve, reject, timer});
+            try {
+                this.ws.send(JSON.stringify(message));
+            } catch {
+                clearTimeout(timer);
+                this.expected.delete(key);
+                reject(badGateway("RTA request failed"));
+            }
         });
     }
 
     async subscribe(resourceUri) {
         if (!resourceUri) throw badRequest("resourceUri is required");
-        if (this.subscriptions.size >= MAX_SUBSCRIPTIONS_PER_CONNECTION) {
+        const pending = Array.from(this.expected.values()).filter(item => item.type === TYPE_SUBSCRIBE).length;
+        if (this.subscriptions.size + pending >= MAX_SUBSCRIPTIONS_PER_CONNECTION) {
             throw badRequest("RTA subscription limit reached");
         }
-        const payload = await this.call(TYPE_SUBSCRIBE, [resourceUri]);
-        const subscriptionId = payload[0];
-        const custom = payload[1];
-        this.subscriptions.set(String(subscriptionId), {subscriptionId, resourceUri, custom});
-        return {subscriptionId, resourceUri, custom};
+        return this.call(TYPE_SUBSCRIBE, ++this.sequence, resourceUri);
     }
 
     async unsubscribe(subscriptionId) {
-        if (subscriptionId == null) throw badRequest("subscriptionId is required");
-        await this.call(TYPE_UNSUBSCRIBE, [Number(subscriptionId)]);
-        this.subscriptions.delete(String(subscriptionId));
-        return {ok: true, subscriptionId: Number(subscriptionId)};
+        if (!isUint32(subscriptionId)) throw badRequest("Invalid subscriptionId");
+        const current = this.subscriptions.get(subscriptionId);
+        if (!current) throw notFound("RTA subscription not found");
+        return this.call(TYPE_UNSUBSCRIBE, current.sequence, subscriptionId);
     }
 
     eventSlice(since = 0) {
@@ -218,13 +230,23 @@ export class RtaConnection {
             createdAt: this.createdAt,
             touchedAt: this.touchedAt,
             expiresAt: this.expiresAt,
-            subscriptions: Array.from(this.subscriptions.values()),
+            subscriptions: Array.from(this.subscriptions.values(), item => item.subscription),
             eventSeq: this.eventSeq
         };
     }
 
-    close() {
+    markClosed() {
         this.state = "closed";
+        for (const {reject, timer} of this.expected.values()) {
+            clearTimeout(timer);
+            reject(badGateway("RTA connection closed"));
+        }
+        this.expected.clear();
+        this.subscriptions.clear();
+    }
+
+    close() {
+        this.markClosed();
         try {
             this.ws?.close();
         } catch {
@@ -260,7 +282,9 @@ export async function createRtaConnection(authContext, ownerId, WebSocketImpl = 
         return connection.snapshot();
     } catch (err) {
         connections.delete(id);
-        throw internal("Failed to connect RTA", err.message);
+        connection.close();
+        if (err instanceof HttpError) throw err;
+        throw badGateway("Failed to connect RTA");
     }
 }
 
