@@ -7,6 +7,7 @@ import {createHttp} from "../utils/http.js";
 import {parseSubscriptionState} from "../utils/subscriptions.js";
 
 const AUTH_BASE = "https://authorization.franchise.minecraft-services.net/api/v1.0/session/start";
+const SAFETY_BASE = "https://safety-secondary.franchise.minecraft-services.net/api/v1.0";
 export const ENTITLEMENTS_BASE = "https://entitlements.mktpl.minecraft-services.net/api/v1.0";
 const STORE_BASE = "https://store.mktpl.minecraft-services.net/api/v1.0";
 export const STORE_BASE_V2 = "https://store.mktpl.minecraft-services.net/api/v2.0";
@@ -152,6 +153,14 @@ async function getMCStatus(mcToken, url, label) {
 export async function getMCSubscriptions(mcToken) {
     const result = await getMCStatus(mcToken, `${ENTITLEMENTS_BASE}/subscriptions/client/state`, "subscriptions");
     return parseSubscriptionState(result);
+}
+
+export async function getMCReportCounter(mcToken) {
+    const result = await getMCStatus(mcToken, `${SAFETY_BASE}/report/counter`, "report status");
+    if (result?.error != null || typeof result?.hasReachedWarningThreshold !== "boolean") {
+        throw badGateway("Minecraft returned an invalid report status");
+    }
+    return {hasReachedWarningThreshold: result.hasReachedWarningThreshold};
 }
 
 export function extractReceiptEntitlements(rawReceipt) {

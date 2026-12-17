@@ -1218,6 +1218,20 @@
       "name": "13) Minecraft",
       "item": [
         {
+          "name": "GET /minecraft/report/counter",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/minecraft/report/counter",
+            "description": "Use the Minecraft token issued with the current JWT. The response indicates whether the report warning threshold was reached. It provides no submission count or last-report date."
+          }
+        },
+        {
           "name": "POST /minecraft/token (MCToken from SessionTicket)",
           "request": {
             "method": "POST",

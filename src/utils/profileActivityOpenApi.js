@@ -28,6 +28,7 @@ const subscriptions = record({
         })
     }
 });
+const reportStatus = record({hasReachedWarningThreshold: {type: "boolean"}});
 const entity = record({Type: text, Id: text});
 const entityType = {...text, enum: ["master_player_account", "title_player_account"], default: "master_player_account"};
 const profileVersion = {type: "integer", description: "VersionNumber of the default PlayFab entity profile."};
@@ -95,6 +96,12 @@ export const profileActivityPaths = {
         get: {
             summary: "List active and expired Minecraft subscriptions", tags: ["Inventory"], parameters: [mcToken],
             responses: responses("Entitlements subscription state by product. The available history may be incomplete.", subscriptions)
+        }
+    },
+    "/minecraft/report/counter": {
+        get: {
+            summary: "Read the Minecraft reporting warning status", tags: ["Minecraft"], parameters: [mcToken],
+            responses: responses("Minecraft Safety returns a warning flag. This endpoint exposes no report totals or dates.", reportStatus)
         }
     },
     "/playfab/profile/version": {

@@ -373,10 +373,13 @@ curl -X POST http://localhost:3000/debug/decode-token   -H "Authorization: Beare
 | POST   | `/messaging/inbox/event`           | Mark seen/delete message events                       | `x-mc-token` |
 | POST   | `/minecraft/token`                 | Issue Minecraft token and matching JWT from SessionTicket | —            |
 | POST   | `/minecraft/token/refresh`         | Rotate SessionTicket + Minecraft token + bound API JWT | —            |
+| GET    | `/minecraft/report/counter`        | Report warning threshold status                      | `x-mc-token` |
 
-**Subscriptions** require a bearer JWT and its matching `x-mc-token`. The subscription route reads `/api/v1.0/subscriptions/client/state` from Minecraft Entitlements. Each entry in `products` has the upstream product key in `type`, a readable `name` that falls back to the key, and separate `active` and `expired` lists. A missing list is `null`. An empty list means the service returned no entries for that status. The service may omit older subscriptions.
+**Subscriptions and report status** require a bearer JWT and its matching `x-mc-token`. The subscription route reads `/api/v1.0/subscriptions/client/state` from Minecraft Entitlements. Each entry in `products` has the upstream product key in `type`, a readable `name` that falls back to the key, and separate `active` and `expired` lists. A missing list is `null`. An empty list means the service returned no entries for that status. The service may omit older subscriptions.
 
 Subscription entries contain `id`, `sku`, `expirationDate`, `friendlyId`, `marketplace` and `sources`. Missing text fields are `null`. xLink merges active entries with the same nonempty ID within a product. The `sources` array identifies the `platform` view, the `global` view or both. Expired entries come from the global view.
+
+Minecraft Safety's `/api/v1.0/report/counter` supplies the boolean `hasReachedWarningThreshold`. xLink exposes only that flag. Report totals and submission dates are unavailable.
 
 **Transaction history** · Send a bearer JWT and the matching `sessionTicket` to `POST /inventory/playfab/transactions`. This request reads all available transactions for the signed-in master account in the `default` collection.
 

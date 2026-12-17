@@ -2,10 +2,10 @@ import express from "express";
 import Joi from "joi";
 import {jwtMiddleware, signJwt} from "../utils/jwt.js";
 import {asyncHandler} from "../utils/async.js";
-import {getMCToken} from "../services/minecraft.service.js";
+import {getMCReportCounter, getMCToken} from "../services/minecraft.service.js";
 import {loginWithXbox} from "../services/playfab.service.js";
 import {badGateway, badRequest} from "../utils/httpError.js";
-import {mergeTokenBindings} from "../utils/tokenBinding.js";
+import {assertTokenBinding, mergeTokenBindings} from "../utils/tokenBinding.js";
 import {env} from "../config/env.js";
 
 const router = express.Router();
@@ -137,6 +137,14 @@ router.post("/token/refresh", jwtMiddleware, asyncHandler(async (req, res) => {
         playFabId: PlayFabId,
         mcToken
     });
+}));
+
+router.get("/report/counter", jwtMiddleware, asyncHandler(async (req, res) => {
+    const mcToken = req.headers["x-mc-token"];
+    if (!mcToken) throw badRequest("Missing x-mc-token header");
+    assertTokenBinding(req.user, "minecraft", mcToken);
+    preventTokenCaching(res);
+    res.json(await getMCReportCounter(mcToken));
 }));
 
 export default router;
