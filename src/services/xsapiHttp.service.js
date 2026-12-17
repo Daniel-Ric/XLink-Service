@@ -1,4 +1,5 @@
-import {badRequest, forbidden, internal, unauthorized} from "../utils/httpError.js";
+import {badRequest} from "../utils/httpError.js";
+import {throwXsapiError} from "../utils/xsapiError.js";
 import {createHttp} from "../utils/http.js";
 import {env} from "../config/env.js";
 import {resolveNsal} from "./xsapiNsal.service.js";
@@ -43,15 +44,6 @@ async function tokenForRelyingParty(relyingParty, context = {}) {
     throw badRequest(`Missing XSTS token for relying party ${relyingParty}`);
 }
 
-function httpError(err, message) {
-    const status = err.response?.status;
-    const detail = err.response?.data || err.message;
-    if (status === 401) throw unauthorized(message, detail);
-    if (status === 403) throw forbidden(message, detail);
-    if (status && status >= 400 && status < 500) throw badRequest(message, detail);
-    throw internal(message, detail);
-}
-
 export async function xsapiRequest({
     method = "GET",
     url,
@@ -62,6 +54,7 @@ export async function xsapiRequest({
     titleIds,
     sign = true,
     validateStatus,
+    allowEmptyResponse = false,
     httpClient = http
 }) {
     if (!url) throw badRequest("url is required");
@@ -106,6 +99,7 @@ export async function xsapiRequest({
             data,
             headers: requestHeaders,
             maxRedirects: 0,
+            allowEmptyResponse,
             validateStatus: validateStatus || (s => s >= 200 && s < 300)
         });
         return {
@@ -120,6 +114,6 @@ export async function xsapiRequest({
             } : null
         };
     } catch (err) {
-        httpError(err, "XSAPI request failed");
+        throwXsapiError(err, "XSAPI request failed");
     }
 }

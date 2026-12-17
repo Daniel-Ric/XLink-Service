@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import {env} from "../config/env.js";
-import {badRequest, forbidden, internal, unauthorized} from "../utils/httpError.js";
+import {badGateway, badRequest} from "../utils/httpError.js";
+import {throwXsapiError} from "../utils/xsapiError.js";
 import {createHttp} from "../utils/http.js";
 import {generateProofKey, normalizeProofKey, publicProofKey, signXboxRequest} from "./xsapiCrypto.service.js";
 import {authSignaturePolicy, getDefaultTitleData, matchTitleData} from "./xsapiNsal.service.js";
@@ -69,15 +70,6 @@ function tokenRequestBody({relyingParty, properties}) {
     };
 }
 
-function httpError(err, message) {
-    const status = err.response?.status;
-    const detail = err.response?.data || err.message;
-    if (status === 401) throw unauthorized(message, detail);
-    if (status === 403) throw forbidden(message, detail);
-    if (status && status >= 400 && status < 500) throw badRequest(message, detail);
-    throw internal(message, detail);
-}
-
 async function signedPost(url, body, proofKeyJwk, {userAgent, headers = {}} = {}) {
     const payload = JSON.stringify(body);
     const requestHeaders = {
@@ -123,11 +115,10 @@ export async function requestXasdDeviceToken(options = {}) {
         const token = await signedPost("https://device.auth.xboxlive.com/device/authenticate", body, proofKeyJwk, {
             userAgent: config.userAgent
         });
-        if (!tokenValid(token)) throw internal("Invalid XASD device token response");
+        if (!tokenValid(token)) throw badGateway("Invalid XASD device token response");
         return {deviceToken: token, proofKeyJwk};
     } catch (err) {
-        if (err.status) throw err;
-        httpError(err, "Failed to request XASD device token");
+        throwXsapiError(err, "Failed to request XASD device token");
     }
 }
 
@@ -159,11 +150,10 @@ export async function authorizeXstsSigned({
             relyingParty,
             properties
         }), normalizeProofKey(proofKeyJwk), {userAgent: config.userAgent});
-        if (!tokenValid(token)) throw internal("Invalid XSTS token response");
+        if (!tokenValid(token)) throw badGateway("Invalid XSTS token response");
         return token;
     } catch (err) {
-        if (err.status) throw err;
-        httpError(err, "Failed to request signed XSTS token");
+        throwXsapiError(err, "Failed to request signed XSTS token");
     }
 }
 
@@ -217,14 +207,14 @@ export async function authorizeSisuSession({
         const {data} = await http.post(url, payload, {headers});
         session = data;
     } catch (err) {
-        httpError(err, "Failed to authorize SISU session");
+        throwXsapiError(err, "Failed to authorize SISU session");
     }
 
     const authorizationToken = session?.AuthorizationToken;
     const titleToken = session?.TitleToken;
     const userToken = session?.UserToken;
     if (!tokenValid(authorizationToken) || !tokenValid(titleToken) || !tokenValid(userToken)) {
-        throw internal("Invalid SISU authorization response");
+        throw badGateway("Invalid SISU authorization response");
     }
 
     const xstsTokens = {"http://xboxlive.com": authorizationToken};

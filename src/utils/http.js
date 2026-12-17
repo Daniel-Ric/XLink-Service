@@ -14,6 +14,8 @@ function invalidUpstreamSuccess(message) {
 
 export function validateUpstreamSuccess(response) {
     if (response.status === 204) return response;
+    if (response.config?.allowEmptyResponse && response.status >= 200 && response.status < 300 &&
+        (response.data == null || response.data === "")) return response;
     const contentType = String(response.headers?.["content-type"] || "").toLowerCase();
     if (contentType && !contentType.includes("json")) {
         throw invalidUpstreamSuccess(`Upstream returned unexpected content type ${contentType}`);
