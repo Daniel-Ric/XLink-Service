@@ -14,7 +14,7 @@ import {
 } from "../services/microsoft.service.js";
 import {env} from "../config/env.js";
 import {authLimiter} from "../middleware/rateLimit.js";
-import {badRequest, unauthorized} from "../utils/httpError.js";
+import {badGateway, badRequest, unauthorized} from "../utils/httpError.js";
 import {exchangeMicrosoftTokenBundle} from "../services/auth.service.js";
 import {
     buildFrontendPageUrl,
@@ -191,6 +191,7 @@ router.post("/refresh", authLimiter, asyncHandler(async (req, res) => {
 
     const clientSecret = getRefreshClientSecretForFlow(value.microsoftAuthFlow);
     const tokenData = await refreshMsToken(env.CLIENT_ID, value.msRefreshToken, undefined, clientSecret);
+    if (!tokenData || typeof tokenData !== "object" || Array.isArray(tokenData)) throw badGateway("Invalid Microsoft token response");
     tokenData.refresh_token = tokenData.refresh_token || value.msRefreshToken;
     const result = await exchangeMicrosoftTokenBundle(
         tokenData,

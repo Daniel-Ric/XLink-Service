@@ -1,56 +1,56 @@
 import crypto from "node:crypto";
 import {env} from "../config/env.js";
-import {badRequest, forbidden, internal, unauthorized} from "../utils/httpError.js";
+import {badGateway, badRequest, conflict, forbidden, HttpError, internal, notFound, tooManyRequests, unauthorized} from "../utils/httpError.js";
 import {createHttp} from "../utils/http.js";
 import {cached} from "../utils/cache.js";
 import {xsapiRequest} from "./xsapiHttp.service.js";
 
 const http = createHttp(env.HTTP_TIMEOUT_MS);
+http.defaults.maxRedirects = 0;
+http.defaults.headers.common.Accept = "application/json";
+
+function xboxError(err, message) {
+    if (err instanceof HttpError) return err;
+    const status = err.response?.status;
+    if (status === 401) return unauthorized(message);
+    if (status === 403) return forbidden(message);
+    if (status === 404) return notFound(message);
+    if (status === 409) return conflict(message);
+    if (status === 429) return tooManyRequests(message);
+    if (status >= 400 && status < 500) return badRequest(message);
+    return badGateway(message);
+}
 
 function tokenFingerprint(token) {
     return crypto.createHash("sha256").update(String(token || "")).digest("hex").slice(0, 16);
 }
 
 export async function getXBLToken(msAccessToken) {
+    if (typeof msAccessToken !== "string" || !msAccessToken.trim()) throw badRequest("Missing Microsoft access token");
     try {
         const {data} = await http.post("https://user.auth.xboxlive.com/user/authenticate", {
             Properties: {
                 AuthMethod: "RPS", SiteName: "user.auth.xboxlive.com", RpsTicket: msAccessToken
             }, RelyingParty: "http://auth.xboxlive.com", TokenType: "JWT"
         });
+        if (typeof data?.Token !== "string" || !data.Token.trim()) throw badGateway("Invalid XBL token response");
         return data.Token;
     } catch (err) {
-        const status = err.response?.status;
-        const detail = err.response?.data || err.message;
-        if (status === 401) throw unauthorized("Failed to get XBL token", detail);
-        if (status === 403) throw forbidden("Failed to get XBL token", detail);
-        if (status && status >= 400 && status < 500) throw badRequest("Failed to get XBL token", detail);
-        throw internal("Failed to get XBL token", detail);
+        throw xboxError(err, "Failed to get XBL token");
     }
 }
 
 export async function getXSTSToken(xblToken, relyingParty) {
-    if (!xblToken) throw badRequest("Missing xblToken");
-    if (!relyingParty) throw badRequest("Missing relyingParty");
+    if (typeof xblToken !== "string" || !xblToken.trim()) throw badRequest("Missing xblToken");
+    if (typeof relyingParty !== "string" || !relyingParty.trim()) throw badRequest("Missing relyingParty");
     try {
         const {data} = await http.post("https://xsts.auth.xboxlive.com/xsts/authorize", {
             Properties: {SandboxId: "RETAIL", UserTokens: [xblToken]}, RelyingParty: relyingParty, TokenType: "JWT"
         });
+        if (typeof data?.Token !== "string" || !data.Token.trim()) throw badGateway("Invalid XSTS token response");
         return data;
     } catch (err) {
-        const payload = err.response?.data;
-        const details = payload ? {
-            status: err.response.status,
-            xerr: payload.XErr,
-            message: payload.Message,
-            redirect: payload.Redirect,
-            raw: payload
-        } : err.message;
-        const status = err.response?.status;
-        if (status === 401) throw unauthorized("Failed to get XSTS token", details);
-        if (status === 403) throw forbidden("Failed to get XSTS token", details);
-        if (status && status >= 400 && status < 500) throw badRequest("Failed to get XSTS token", details);
-        throw internal("Failed to get XSTS token", details);
+        throw xboxError(err, "Failed to get XSTS token");
     }
 }
 

@@ -370,6 +370,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "const j = pm.response.json();",
+                  "j.verification_url = j.verification_uri || j.verification_url;",
                   "pm.test('device_code exists', ()=> pm.expect(j.device_code).to.be.a('string'));",
                   "pm.collectionVariables.set('device_code', j.device_code);",
                   "pm.collectionVariables.set('user_code', j.user_code || '');",

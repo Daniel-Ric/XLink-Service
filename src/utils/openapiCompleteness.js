@@ -111,6 +111,9 @@ export function addMissingOpenApiOperations(spec) {
             }
         };
     }
+    spec.paths["/auth/device"].get.security = [];
+    spec.paths["/auth/callback"].post.security = [];
+    spec.paths["/auth/refresh"].post.security = [];
     const refresh = spec.paths?.["/minecraft/token/refresh"]?.post?.requestBody?.content?.["application/json"]?.schema;
     if (refresh?.properties) {
         refresh.properties.deviceId = {type: "string", pattern: "^[A-Fa-f0-9]{32}$"};

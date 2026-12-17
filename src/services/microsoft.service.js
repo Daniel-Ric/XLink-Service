@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import {env} from "../config/env.js";
-import {badGateway, badRequest, internal, unauthorized} from "../utils/httpError.js";
+import {badGateway, badRequest, tooManyRequests, unauthorized} from "../utils/httpError.js";
 import {createHttp} from "../utils/http.js";
 import {log} from "../utils/logger.js";
 
@@ -142,9 +142,14 @@ export async function requestDeviceCode(clientId, httpClient = http) {
     try {
         const request = buildDeviceCodeRequest(clientId);
         const {data} = await httpClient.post(request.url, request.body.toString(), formOptions());
+        if (typeof data?.device_code !== "string" || !data.device_code.trim() ||
+            typeof data.user_code !== "string" || !data.user_code.trim()) {
+            throw badGateway("Invalid Microsoft device code response");
+        }
         return data;
     } catch (err) {
-        throw internal("Failed to request device code", err.response?.data || err.message);
+        if (err.response?.status === 429) throw tooManyRequests("Microsoft device code rate limit exceeded");
+        throw badGateway("Failed to request device code");
     }
 }
 
@@ -155,13 +160,14 @@ export async function getTokenFromDeviceCode(clientId, deviceCode, httpClient = 
         const {data} = await httpClient.post(request.url, request.body.toString(), formOptions());
         return data;
     } catch (err) {
-        const payload = err.response?.data;
-        if (payload?.error === "authorization_pending") {
-            const e = badRequest("Authorization pending");
-            e.details = payload.error_description;
-            throw e;
+        const status = err.response?.status;
+        const code = err.response?.data?.error;
+        if (code === "authorization_pending") throw badRequest("Authorization pending");
+        if (code === "slow_down" || status === 429) throw tooManyRequests("Slow down device code polling");
+        if (["expired_token", "authorization_declined", "access_denied", "invalid_grant", "bad_verification_code"].includes(code)) {
+            throw badRequest("Microsoft device sign-in was denied or expired");
         }
-        throw internal("Failed to exchange device_code", payload || err.message);
+        throw badGateway("Failed to exchange device_code");
     }
 }
 
@@ -195,7 +201,8 @@ export async function refreshMsToken(
             failure.code = "MICROSOFT_CLIENT_AUTH_FAILED";
             throw failure;
         }
-        throw internal("Failed to refresh ms token", upstream || err.message);
+        if (err.response?.status === 429) throw tooManyRequests("Microsoft token refresh rate limit exceeded");
+        throw badGateway("Failed to refresh ms token");
     }
 }
 
@@ -213,7 +220,12 @@ export async function exchangeAuthorizationCode({
         const request = buildAuthorizationCodeTokenRequest(clientId, code, redirectUri, codeVerifier, clientSecret);
         const {data} = await httpClient.post(request.url, request.body.toString(), formOptions());
         return data;
-    } catch {
-        throw badRequest("Failed to exchange Microsoft authorization code");
+    } catch (err) {
+        const status = err.response?.status;
+        if (status === 429) throw tooManyRequests("Microsoft authorization rate limit exceeded");
+        if (status === 400 && err.response?.data?.error !== "invalid_client") {
+            throw badRequest("Failed to exchange Microsoft authorization code");
+        }
+        throw badGateway("Failed to exchange Microsoft authorization code");
     }
 }
