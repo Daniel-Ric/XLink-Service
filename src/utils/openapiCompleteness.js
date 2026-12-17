@@ -50,10 +50,46 @@ function pathParameters(operationPath) {
 
 const xboxHeader = {in: "header", name: "x-xbl-token", required: true, schema: {type: "string"}, description: "Xbox XSTS authorization token bound to the bearer session."};
 const requestContracts = {
-    "POST /mpsd/activities": {required: ["scid"], properties: {scid: {type: "string", format: "uuid"}, xuids: {type: "array", maxItems: 100, items: {type: "string"}}, socialGroup: {type: "string", enum: ["people", "favorites"]}}},
-    "POST /mpsd/join": {required: ["handleId"], properties: {handleId: {type: "string", format: "uuid"}, connectionId: {type: "string", format: "uuid"}, subscriptionId: {type: "string", format: "uuid"}}},
-    "POST /mpsd/sessions": {required: ["scid", "templateName"], properties: {scid: {type: "string", format: "uuid"}, templateName: {type: "string", minLength: 1}, name: {type: "string"}, writeActivity: {type: "boolean"}}},
-    "POST /mpsd/sessions/{scid}/{templateName}/{name}/invite": {required: ["xuid", "titleId"], properties: {xuid: {type: "string"}, titleId: {type: "string"}, contextString: {type: "string"}, context: {type: "string"}}},
+    "POST /mpsd/activities": {
+        required: ["scid"],
+        properties: {
+            scid: {type: "string", format: "uuid"},
+            xuids: {
+                type: "array", maxItems: 100, description: "A nonempty list takes precedence over socialGroup.",
+                items: {type: "string", pattern: "^[1-9][0-9]{0,19}$", description: "Positive unsigned 64-bit Xbox user ID."}
+            },
+            socialGroup: {type: "string", enum: ["people", "favorites"], default: "people"},
+            include: {type: "string", pattern: "^[a-zA-Z]+(,[a-zA-Z]+)*$", default: "relatedInfo,customProperties"},
+            proofKeyJwk: {type: "object", writeOnly: true}
+        }
+    },
+    "POST /mpsd/join": {
+        required: ["handleId"],
+        properties: {
+            handleId: {type: "string", format: "uuid"}, connectionId: {type: "string", format: "uuid"},
+            subscriptionId: {type: "string", format: "uuid"}, customMemberProperties: {}, customMemberConstants: {},
+            proofKeyJwk: {type: "object", writeOnly: true}
+        }
+    },
+    "POST /mpsd/sessions": {
+        required: ["scid", "templateName"],
+        properties: {
+            scid: {type: "string", format: "uuid"}, templateName: {type: "string", minLength: 1}, name: {type: "string"},
+            customProperties: {}, customConstants: {}, customMemberProperties: {}, customMemberConstants: {},
+            joinRestriction: {type: "string", default: "followed"}, readRestriction: {type: "string", default: "followed"},
+            connectionId: {type: "string", format: "uuid"}, subscriptionId: {type: "string", format: "uuid"},
+            writeActivity: {type: "boolean", default: true}, proofKeyJwk: {type: "object", writeOnly: true}
+        }
+    },
+    "POST /mpsd/sessions/{scid}/{templateName}/{name}/invite": {
+        required: ["xuid", "titleId"],
+        properties: {
+            xuid: {type: "string", pattern: "^[1-9][0-9]{0,19}$", description: "Positive unsigned 64-bit Xbox user ID."},
+            titleId: {type: "string", pattern: "^[1-9][0-9]{0,9}$", description: "Positive unsigned 32-bit title ID."},
+            contextString: {type: "string"}, context: {type: "string", maxLength: 256, description: "At most 256 characters after URI encoding."},
+            proofKeyJwk: {type: "object", writeOnly: true}
+        }
+    },
     "PATCH /mpsd/sessions/{scid}/{templateName}/{name}/properties": {required: ["customProperties"], properties: {customProperties: {}}},
     "PATCH /mpsd/sessions/{scid}/{templateName}/{name}/members/{label}/properties": {required: ["customProperties"], properties: {customProperties: {}}},
     "POST /people/batch": {
@@ -149,7 +185,7 @@ export function addMissingOpenApiOperations(spec) {
         if (spec.paths[operationPath][method]) continue;
         const key = `${method.toUpperCase()} ${operationPath}`;
         const parameters = pathParameters(operationPath);
-        const needsXbox = (operationPath.startsWith("/mpsd/") && operationPath !== "/mpsd/sessions") ||
+        const needsXbox = (operationPath.startsWith("/mpsd/") && key !== "GET /mpsd/sessions") ||
             operationPath.startsWith("/people/") || operationPath.startsWith("/presence/") || operationPath === "/rta/connect";
         if (needsXbox) parameters.push(xboxHeader);
         const contract = requestContracts[key];
@@ -182,6 +218,7 @@ export function addMissingOpenApiOperations(spec) {
     spec.paths["/auth/device"].get.security = [];
     spec.paths["/auth/callback"].post.security = [];
     spec.paths["/auth/refresh"].post.security = [];
+    spec.paths["/mpsd/sessions"].post.responses[204] = {description: "No session document was created. No activity was published."};
     const achievements = spec.paths["/achievements/me"].get;
     achievements.description = "Read a page of achievements. Preserve filters when requesting the next page.";
     achievements.parameters.find(p => p.name === "titleId").description = "One or more comma-separated decimal title IDs.";

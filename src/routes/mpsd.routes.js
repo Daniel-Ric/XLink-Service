@@ -28,15 +28,21 @@ function refFromParams(params) {
 }
 
 function requireAuthContext(req) {
-    const context = readXsapiContext(req);
-    if (!context.xboxliveToken) throw badRequest("Missing x-xbl-token header");
-    return {...context, xuid: req.user?.xuid};
+    const xboxliveToken = req.headers["x-xbl-token"] || req.headers["xbl-token"];
+    if (!xboxliveToken) throw badRequest("Missing x-xbl-token header");
+    const {proofKeyJwk} = readXsapiContext(req);
+    return {xboxliveToken, proofKeyJwk, xuid: req.user.xuid};
 }
 
+const sessionSegment = Joi.string().invalid(".", "..").pattern(/^[^/\\]+$/);
+const xuid = Joi.string().pattern(/^[1-9]\d{0,19}$/).custom((value, helpers) =>
+    BigInt(value) <= 18446744073709551615n ? value : helpers.error("any.invalid"));
+const titleId = Joi.string().pattern(/^[1-9]\d{0,9}$/).custom((value, helpers) =>
+    Number(value) <= 4294967295 ? value : helpers.error("any.invalid"));
 const refSchema = {
     scid: Joi.string().guid().required(),
-    templateName: Joi.string().min(1).required(),
-    name: Joi.string().min(1).required()
+    templateName: sessionSegment.required(),
+    name: sessionSegment.required()
 };
 
 router.get("/sessions", jwtMiddleware, asyncHandler(async (req, res) => {
@@ -46,9 +52,9 @@ router.get("/sessions", jwtMiddleware, asyncHandler(async (req, res) => {
 router.post("/activities", jwtMiddleware, asyncHandler(async (req, res) => {
     const schema = Joi.object({
         scid: Joi.string().guid().required(),
-        xuids: Joi.array().items(Joi.string()).max(100).default([]),
+        xuids: Joi.array().items(xuid).max(100).default([]),
         socialGroup: Joi.string().valid("people", "favorites").default("people"),
-        include: Joi.string().default("relatedInfo,customProperties"),
+        include: Joi.string().pattern(/^[a-zA-Z]+(?:,[a-zA-Z]+)*$/).default("relatedInfo,customProperties"),
         proofKeyJwk: Joi.object().optional(),
         deviceToken: Joi.object().optional(),
         titleToken: Joi.object().optional(),
@@ -65,8 +71,8 @@ router.post("/activities", jwtMiddleware, asyncHandler(async (req, res) => {
 router.post("/sessions", jwtMiddleware, asyncHandler(async (req, res) => {
     const schema = Joi.object({
         scid: Joi.string().guid().required(),
-        templateName: Joi.string().min(1).required(),
-        name: Joi.string().allow("").optional(),
+        templateName: sessionSegment.required(),
+        name: sessionSegment.allow("").optional(),
         customProperties: Joi.any().optional(),
         customConstants: Joi.any().optional(),
         customMemberProperties: Joi.any().optional(),
@@ -91,6 +97,7 @@ router.post("/sessions", jwtMiddleware, asyncHandler(async (req, res) => {
         templateName: value.templateName,
         name: value.name
     }, value, requireAuthContext(req));
+    if (result.status === 204) return res.status(204).end();
     res.status(201).json({ref: result.ref, session: result.data, nsal: result.nsal});
 }));
 
@@ -132,10 +139,11 @@ router.post("/sessions/:scid/:templateName/:name/invite", jwtMiddleware, asyncHa
     const paramResult = Joi.object(refSchema).validate(req.params);
     if (paramResult.error) throw badRequest(paramResult.error.message);
     const schema = Joi.object({
-        xuid: Joi.string().required(),
-        titleId: Joi.string().required(),
+        xuid: xuid.required(),
+        titleId: titleId.required(),
         contextString: Joi.string().optional(),
-        context: Joi.string().optional(),
+        context: Joi.string().custom((value, helpers) =>
+            encodeURIComponent(value).length <= 256 ? value : helpers.error("any.invalid")).optional(),
         proofKeyJwk: Joi.object().optional(),
         deviceToken: Joi.object().optional(),
         titleToken: Joi.object().optional(),
