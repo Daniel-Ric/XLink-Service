@@ -393,6 +393,7 @@ Omit `playFabId` when requesting the profile version or transactions. These call
 | GET    | `/inventory/minecraft/search`      | Search entitlements (`productId`, `q`, `limit`)       | `x-mc-token` |
 | POST   | `/wishlist/list`                   | Marketplace wishlist page                             | `x-mc-token` |
 | POST   | `/wishlist/item`                   | Add/remove Marketplace wishlist item                  | `x-mc-token` |
+| POST   | `/messaging/inbox`                 | Minecraft Inbox with category history | `x-mc-token` |
 | POST   | `/messaging/inbox/start`           | Marketplace inbox session (start/resume)              | `x-mc-token` |
 | POST   | `/messaging/session/start`         | Alias of inbox start                                  | `x-mc-token` |
 | POST   | `/messaging/inbox/event`           | Single-message events and event batches       | `x-mc-token` |
@@ -402,6 +403,10 @@ Omit `playFabId` when requesting the profile version or transactions. These call
 
 ### Minecraft Inbox
 
+Use `POST /messaging/inbox` with a bearer JWT and the matching `x-mc-token`. An empty JSON object loads the categories advertised by Minecraft and follows each category's pages. Pass `{"category":"news"}` to limit the result or `{"allPages":false}` to load only the session snapshot. Category types include `news`, `realms`, `invites`, `marketplacepass`, `feedback` and `gifts`. Availability depends on the account and service. Minecraft filters inbox content by the exact spelling of `device.playFabTitleId` when issuing the Minecraft token. xLink sends that field in uppercase (`20CA2` for Bedrock) even when `PLAYFAB_TITLE_ID` is configured as `20ca2`. After upgrading, sign in again or call `POST /minecraft/token` with the current bound `sessionTicket` and use the new `jwt` and `mcToken` together. Refreshing only the messaging session keeps the old Minecraft token.
+
+Each category has display metadata, total and unread counts, a deletion flag, a continuation token and a `messages` list. Messages keep Minecraft's fields, including template data and button IDs. xLink adds `read`, `canDelete`, `expired`, `expiryDaysLeft` and `section`. Feedback uses the `sentiment` section and exposes option IDs. Other messages use `recent` through seven UTC calendar days after receipt, then `history`. Check `complete` before treating an empty result as final. xLink stops at a repeated token or 100 pages per category and flags incomplete counts.
+
 All paths below are POST requests relative to `/messaging/inbox`.
 
 | Path | Input and behavior |
@@ -409,6 +414,7 @@ All paths below are POST requests relative to `/messaging/inbox`.
 | `/start` | Start a session or supply `previousSessionId` and the previous global `continuationToken`. The alias `/messaging/session/start` remains available. |
 | `/refresh` | Pass the current `sessionId` and global `continuationToken` for updates. |
 | `/retrieve` | Pass `category`, the current `sessionId` and that category's `continuationToken` for one page. |
+| `/message` | Fetch by `instanceId` or `id` without changing read status. With only `id`, selects the newest match. |
 | `/player-safety` | Read incoming safety messages. This endpoint provides no report history. |
 | `/event` | Send a single event or a nonempty `events` array. Use the event rules below. |
 

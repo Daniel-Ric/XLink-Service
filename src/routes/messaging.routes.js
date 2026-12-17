@@ -13,6 +13,7 @@ import {
     sendMarketplaceMessageEvents,
     startMarketplaceMessagingSession
 } from "../services/minecraft.service.js";
+import {getInboxMessage, getMarketplaceInbox} from "../services/inbox.service.js";
 
 const router = express.Router();
 const sessionId = Joi.string().pattern(/^[\x21-\x7e]{1,256}$/);
@@ -65,6 +66,14 @@ router.post("/inbox/retrieve", messagingHandler(retrieveMarketplaceMessages, {
     sessionId, continuationToken, category: category.required()
 }));
 router.post("/inbox/player-safety", messagingHandler(getPlayerSafetyMessages, {sessionId}));
+router.post("/inbox", messagingHandler(getMarketplaceInbox, {
+    ...start,
+    category,
+    allPages: Joi.boolean().strict().default(true)
+}));
+router.post("/inbox/message", messagingHandler(getInboxMessage, Joi.object({
+    id: identifier, instanceId: identifier, category
+}).or("id", "instanceId")));
 router.post("/inbox/event", messagingHandler(sendMarketplaceMessageEvents, events));
 
 export default router;

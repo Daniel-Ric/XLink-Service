@@ -1,0 +1,170 @@
+import {badGateway, badRequest, conflict, notFound} from "../utils/httpError.js";
+import {
+    inboxMessageKey,
+    marketplaceInboxMessages,
+    retrieveMarketplaceMessages,
+    startMarketplaceMessagingSession
+} from "./minecraft.service.js";
+
+const day = 86400000;
+const pageLimit = 100;
+const optionNames = ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"];
+
+function categoryKey(value) {
+    if (typeof value !== "string" || !value.trim()) throw badGateway("Missing inbox category");
+    return value.toLowerCase().replace(/\s/g, "");
+}
+
+function cursor(value) {
+    if (value == null || value === "") return null;
+    if (typeof value !== "string" || value.length > 65536) throw badGateway("Invalid inbox continuation token");
+    return value;
+}
+
+function validateTotals(summary) {
+    for (const count of [summary?.totalNumberOfMessages, summary?.totalNumberOfUnreadMessages]) {
+        if (count != null && (!Number.isSafeInteger(count) || count < 0)) throw badGateway("Invalid inbox count");
+    }
+}
+
+function categoryData(type, summary = {}) {
+    validateTotals(summary);
+    const info = summary.categoryInfo ?? {};
+    const key = categoryKey(type);
+    return {
+        type: key,
+        name: info.name || type,
+        imageUrl: info.image?.url ?? null,
+        canDeleteMessages: info.canDeleteMessages ?? key !== "gifts",
+        totalNumberOfMessages: summary.totalNumberOfMessages,
+        totalNumberOfUnreadMessages: summary.totalNumberOfUnreadMessages,
+        continuationToken: cursor(summary.continuationToken),
+        messages: []
+    };
+}
+
+function timestamp(value) {
+    if (typeof value === "number") return value < 1e12 ? value * 1000 : value;
+    return Date.parse(value);
+}
+
+function inboxMessage(message, category, now) {
+    const received = timestamp(message.dateReceived);
+    const expires = timestamp(message.expirationDate);
+    const days = Number.isFinite(expires) ? Math.max(0, (expires - now) / day) : null;
+    const recent = Math.floor(now / day) - Math.floor(received / day) <= 7;
+    const feedback = message.template === "SentimentQuestion";
+    const options = feedback ? optionNames.map(name => "sentimentOption" + name)
+        .map(id => ({id, text: message.messageText?.[id] ?? message[id]}))
+        .filter(option => typeof option.text === "string" && option.text.trim()) : undefined;
+    return {
+        ...message,
+        inboxCategory: message.inboxCategory || category.type,
+        read: message.status !== "Unread",
+        expired: days === 0,
+        expiryDaysLeft: days >= 1 ? Math.floor(days) : days,
+        section: feedback ? "sentiment" : recent ? "recent" : "history",
+        canDelete: category.canDeleteMessages === true && category.type !== "invites",
+        ...(feedback ? {options} : {})
+    };
+}
+
+function addMessages(category, messages, seen, now) {
+    for (const message of messages) {
+        const key = inboxMessageKey(message);
+        if (key && seen.has(key)) continue;
+        if (key) seen.add(key);
+        category.messages.push(inboxMessage(message, category, now));
+    }
+}
+
+async function loadCategory(mcToken, session, category, seen, now) {
+    const visited = new Set();
+    const missingPage = !category.messages.length && category.totalNumberOfMessages !== 0 && category.type !== "invites";
+    while ((category.continuationToken || (missingPage && !visited.size)) && visited.size < pageLimit) {
+        const token = category.continuationToken;
+        if (visited.has(token)) break;
+        visited.add(token);
+        const page = await retrieveMarketplaceMessages(mcToken, {
+            sessionId: session.sessionId,
+            sessionHeaderId: session.sessionHeaderId,
+            category: category.type,
+            continuationToken: token
+        });
+        session.sessionHeaderId = page.sessionHeaderId;
+        const result = page.data.result;
+        const messages = marketplaceInboxMessages(result).filter(message =>
+            !message.inboxCategory || categoryKey(message.inboxCategory) === category.type);
+        addMessages(category, messages, seen, now);
+        category.continuationToken = cursor(result.continuationToken);
+    }
+}
+
+export async function getMarketplaceInbox(mcToken, options = {}) {
+    const filter = options.category && categoryKey(options.category);
+    const session = await startMarketplaceMessagingSession(mcToken, options);
+    const result = session.data.result;
+    validateTotals(result.inboxSummary);
+    if (!Array.isArray(result.inboxSummary?.categories) && !Array.isArray(result.messages) &&
+        !Array.isArray(result.inbox?.messages) && !Array.isArray(result.messageList)) {
+        throw badGateway("Missing inbox messages and categories");
+    }
+    const categories = new Map();
+    const seen = new Set();
+    const now = Date.now();
+    for (const summary of result.inboxSummary?.categories ?? []) {
+        const category = categoryData(summary.categoryInfo?.type || summary.category, summary);
+        categories.set(category.type, category);
+    }
+
+    for (const message of marketplaceInboxMessages(result)) {
+        if (!message.inboxCategory && message.surface && !["Inbox", "InboxMessage"].includes(message.surface)) continue;
+        const key = categoryKey(message.inboxCategory || "news");
+        if (!categories.has(key)) categories.set(key, categoryData(key));
+        addMessages(categories.get(key), [message], seen, now);
+    }
+
+    if (filter && !categories.has(filter)) {
+        if (!["news", "realms", "invites", "marketplacepass", "feedback", "gifts"].includes(filter)) {
+            throw badRequest("Unknown inbox category");
+        }
+        categories.set(filter, categoryData(filter));
+    }
+
+    const selected = filter ? [categories.get(filter)] : [...categories.values()];
+    for (const category of selected) {
+        if (options.allPages !== false) await loadCategory(mcToken, session, category, seen, now);
+        category.complete = !category.continuationToken && category.messages.length >= (category.totalNumberOfMessages ?? 0) &&
+            category.messages.length >= (category.totalNumberOfUnreadMessages ?? 0);
+        category.totalNumberOfMessages = Math.max(category.totalNumberOfMessages ?? 0, category.messages.length);
+        const unread = category.messages.filter(message => !message.read).length;
+        category.totalNumberOfUnreadMessages = Math.max(category.totalNumberOfUnreadMessages ?? 0, unread);
+    }
+    const loaded = selected.reduce((total, category) => total + category.messages.filter(message => !message.invType).length, 0);
+    const complete = selected.every(category => category.complete) &&
+        (Boolean(filter) || loaded >= (result.inboxSummary?.totalNumberOfMessages ?? 0));
+    return {
+        sessionHeaderId: session.sessionHeaderId,
+        data: {
+            sessionId: session.sessionId,
+            continuationToken: cursor(result.continuationToken),
+            inboxVersion: result.inboxVersion,
+            inboxSettings: {showInvitationBadges: true, showMessageBadges: true, ...result.inboxSettings},
+            categories: selected,
+            complete
+        }
+    };
+}
+
+export async function getInboxMessage(mcToken, options) {
+    const {data, sessionHeaderId} = await getMarketplaceInbox(mcToken, options);
+    const matches = data.categories.flatMap(category => category.messages)
+        .filter(item => (!options.instanceId || item.instanceId === options.instanceId) && (!options.id || item.id === options.id));
+    if (!matches.length) {
+        if (!data.complete) throw badGateway("Incomplete inbox, cannot locate message");
+        throw notFound("Inbox message not found");
+    }
+    if (options.instanceId && matches.length > 1) throw conflict("Ambiguous instanceId. Include the message id");
+    const message = matches.sort((a, b) => timestamp(b.dateReceived) - timestamp(a.dateReceived))[0];
+    return {sessionHeaderId, data: {sessionId: data.sessionId, continuationToken: data.continuationToken, message}};
+}

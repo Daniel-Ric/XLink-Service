@@ -4715,6 +4715,56 @@
       "description": "Use the bearer JWT from the same login. Minecraft messages use x-mc-token. Browse first, then copy the required IDs into collection variables. For raw messaging calls, enable one session header to resume a session. x-mc-session-id takes precedence over Session-Id.",
       "item": [
         {
+          "name": "POST /messaging/inbox",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-session-id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "Session-Id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"allPages\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/inbox",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "inbox"
+              ]
+            },
+            "description": "Browse the inbox and its categories. Optional filters and paging fields are category, sessionId, previousSessionId, continuationToken and sessionContext. Set allPages to false for just the first page."
+          }
+        },
+        {
           "name": "POST /messaging/inbox/start",
           "request": {
             "method": "POST",
@@ -5027,6 +5077,57 @@
               ]
             },
             "description": "Request player safety messages. An optional sessionId can be provided."
+          }
+        },
+        {
+          "name": "POST /messaging/inbox/message",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-session-id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
+                "key": "Session-Id",
+                "value": "{{inbox_session_id}}",
+                "type": "text",
+                "disabled": true
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instanceId\": \"{{inbox_instance_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/inbox/message",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "inbox",
+                "message"
+              ]
+            },
+            "description": "Look up a message by instanceId without marking it as read. You can also use id or narrow the search with category."
           }
         },
         {

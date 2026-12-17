@@ -41,6 +41,12 @@ const messageFields = {
     buttons: {oneOf: [list(record({id})), {type: "object", additionalProperties: record({text})}]},
     messageItemList: list(record({button: record({id})}))
 };
+const message = record({
+    ...messageFields,
+    read: flag, expired: flag, expiryDaysLeft: {type: "number", minimum: 0, nullable: true},
+    section: {...text, enum: ["recent", "history", "sentiment"]}, canDelete: flag,
+    options: list(record({id, text}, ["id", "text"]))
+}, ["inboxCategory", "read", "expired", "expiryDaysLeft", "section", "canDelete"]);
 const counts = {totalNumberOfMessages: count, totalNumberOfUnreadMessages: count};
 const rawMessages = list(record(messageFields));
 const inboxVersion = {type: "integer"};
@@ -56,7 +62,16 @@ const rawInbox = record({
         })
     })
 }, ["result"]);
+const inbox = record({
+    sessionId, continuationToken: {...continuationToken, nullable: true}, inboxVersion,
+    inboxSettings: record(settings, Object.keys(settings)), complete: flag,
+    categories: list(record({
+        type: category, name: text, imageUrl: {...text, nullable: true}, canDeleteMessages: flag, ...counts,
+        continuationToken: {...pageToken, nullable: true}, complete: flag, messages: list(message)
+    }, ["type", "name", "imageUrl", "messages", "complete", "canDeleteMessages", "continuationToken", ...Object.keys(counts)]))
+}, ["sessionId", "continuationToken", "inboxSettings", "categories", "complete"]);
 const eventResult = record({result: record({continuationToken: {...continuationToken, nullable: true}})});
+const target = {id: identifier, instanceId: identifier, category};
 const eventTarget = {instanceId: identifier, reportId: identifier};
 
 function eventSchemas(context) {
@@ -103,6 +118,9 @@ function operation(summary, schema, response = eventResult, description, paramet
 }
 
 export const messagingPaths = {
+    "/messaging/inbox": operation("Get the Minecraft inbox", body({
+        ...start, category, allPages: {...flag, default: true}
+    }), inbox, "Check complete and each category's continuationToken for remaining pages."),
     "/messaging/inbox/start": operation("Start or resume a Marketplace inbox session", body(start), rawInbox,
         "Reuse result.id as the sessionId and result.continuationToken as the global token for refresh and events."),
     "/messaging/session/start": operation("Start messaging session (alias)", body(start), rawInbox),
@@ -112,6 +130,10 @@ export const messagingPaths = {
         record({result: record({continuationToken: {...pageToken, nullable: true}, messages: rawMessages})}, ["result"]),
         "Use result.continuationToken only for the next page of the requested category."),
     "/messaging/inbox/player-safety": operation("Get incoming player safety messages", body({sessionId}), rawInbox),
+    "/messaging/inbox/message": operation("Get a message without marking it as read",
+        {...body(target), anyOf: [{required: ["instanceId"]}, {required: ["id"]}]},
+        record({sessionId, continuationToken: {...continuationToken, nullable: true}, message}, ["sessionId", "continuationToken", "message"]),
+        "Provide id, instanceId or both. Returns the newest matching message."),
     "/messaging/inbox/event": operation("Send a messaging event or batch", event, eventResult,
         "Provide a single event or an events array.")
 };
