@@ -5,6 +5,7 @@ import {asyncHandler} from "../utils/async.js";
 import {getEntityToken, getPlayFabInventory, loginWithXbox} from "../services/playfab.service.js";
 import {extractReceiptEntitlements, getMCBalances, getMCCapesPage, getMCInventory} from "../services/minecraft.service.js";
 import {badRequest} from "../utils/httpError.js";
+import {assertTokenBinding} from "../utils/tokenBinding.js";
 
 const router = express.Router();
 const PLAYFAB_TEST_TITLE_ID = "e9d1";
@@ -168,6 +169,7 @@ router.post("/playfab/test", jwtMiddleware, asyncHandler(async (req, res) => {
 router.get("/minecraft", jwtMiddleware, asyncHandler(async (req, res) => {
     const mcToken = req.headers["x-mc-token"];
     if (!mcToken) throw badRequest("Missing x-mc-token header");
+    assertTokenBinding(req.user, "minecraft", mcToken);
     const rawInclude = req.query.includeReceipt ?? req.query.IncludeReceipt ?? (req.body && (req.body.includeReceipt ?? req.body.IncludeReceipt));
     const includeReceipt = String(rawInclude ?? "false").toLowerCase() === "true";
     const entitlements = await getMCInventory(mcToken, includeReceipt);
@@ -198,6 +200,7 @@ router.get("/minecraft", jwtMiddleware, asyncHandler(async (req, res) => {
 router.get("/minecraft/balances", jwtMiddleware, asyncHandler(async (req, res) => {
     const mcToken = req.headers["x-mc-token"];
     if (!mcToken) throw badRequest("Missing x-mc-token header");
+    assertTokenBinding(req.user, "minecraft", mcToken);
     const balances = await getMCBalances(mcToken);
     res.json(balances);
 }));
@@ -245,6 +248,7 @@ router.get("/minecraft/balances", jwtMiddleware, asyncHandler(async (req, res) =
 router.post("/minecraft/capes", jwtMiddleware, asyncHandler(async (req, res) => {
     const mcToken = req.headers["x-mc-token"];
     if (!mcToken) throw badRequest("Missing x-mc-token header");
+    assertTokenBinding(req.user, "minecraft", mcToken);
 
     const schema = Joi.object({
         entitlements: Joi.array().items(Joi.any()).default([]),
@@ -291,6 +295,7 @@ router.post("/minecraft/capes", jwtMiddleware, asyncHandler(async (req, res) => 
 router.get("/minecraft/creators/top", jwtMiddleware, asyncHandler(async (req, res) => {
     const mcToken = req.headers["x-mc-token"];
     if (!mcToken) throw badRequest("Missing x-mc-token header");
+    assertTokenBinding(req.user, "minecraft", mcToken);
     const schema = Joi.object({
         limit: Joi.number().integer().min(1).max(50).default(5)
     });
@@ -362,6 +367,7 @@ router.get("/minecraft/creators/top", jwtMiddleware, asyncHandler(async (req, re
 router.get("/minecraft/search", jwtMiddleware, asyncHandler(async (req, res) => {
     const mcToken = req.headers["x-mc-token"];
     if (!mcToken) throw badRequest("Missing x-mc-token header");
+    assertTokenBinding(req.user, "minecraft", mcToken);
 
     const schema = Joi.object({
         limit: Joi.number().integer().min(1).max(200).default(50),

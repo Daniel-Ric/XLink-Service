@@ -6,6 +6,7 @@ import {getProfileSettings, getTitleHub, getXboxStats} from "../services/xbox.se
 import {getEntityToken, getPlayFabInventory} from "../services/playfab.service.js";
 import {getMCInventory, getMCToken} from "../services/minecraft.service.js";
 import {badGateway, badRequest} from "../utils/httpError.js";
+import {assertTokenBinding} from "../utils/tokenBinding.js";
 import jwtLib from "jsonwebtoken";
 
 const router = express.Router();
@@ -141,6 +142,10 @@ router.post("/overview", jwtMiddleware, asyncHandler(async (req, res) => {
     const {value, error} = bodySchema.validate(normalizedBody);
     if (error) throw badRequest(error.message);
 
+    let mcToken = req.headers["x-mc-token"] || null;
+    assertTokenBinding(req.user, "minecraft", mcToken);
+    res.setHeader("Cache-Control", "no-store");
+
     const profile = await getProfileSettings(xuid, xboxliveToken, "GameDisplayPicRaw,Gamerscore,Gamertag");
 
     const statsRaw = await getXboxStats(xuid, xboxliveToken);
@@ -157,7 +162,6 @@ router.post("/overview", jwtMiddleware, asyncHandler(async (req, res) => {
 
     let playfab = null;
     let mcInventory = null;
-    let mcToken = req.headers["x-mc-token"] || null;
     let topCreators = [];
 
     if (value.sessionTicket) {

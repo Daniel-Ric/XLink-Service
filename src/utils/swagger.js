@@ -2,6 +2,7 @@ import swaggerJSDoc from "swagger-jsdoc";
 import {env} from "../config/env.js";
 import {addMissingOpenApiOperations} from "./openapiCompleteness.js";
 import {giftingPaths} from "./giftingOpenApi.js";
+import {applyInventoryContracts, profileActivityPaths, profileOverviewRequest} from "./profileActivityOpenApi.js";
 
 const serverUrl = env.SWAGGER_SERVER_URL || `http://localhost:${env.PORT}`;
 
@@ -98,13 +99,8 @@ const options = {
                         entityTokenMaster: {type: "string"},
                         entityTokenMasterExpiresOn: {type: "string"}
                     }
-                }, ProfileOverviewRequest: {
-                    type: "object", properties: {
-                        sessionTicket: {type: "string"},
-                        playFabId: {type: "string"},
-                        includeReceipt: {type: "boolean", default: false}
-                    }
-                }, InventoryPlayFabRequest: {
+                }, ProfileOverviewRequest: profileOverviewRequest,
+                InventoryPlayFabRequest: {
                     type: "object", required: ["sessionTicket"], properties: {
                         sessionTicket: {type: "string"},
                         playFabId: {type: "string"},
@@ -182,6 +178,7 @@ const options = {
             }
         }, security: [{BearerAuth: []}], paths: {
             ...giftingPaths,
+            ...profileActivityPaths,
             "/auth/browser": {
                 get: {
                     summary: "Start Microsoft browser sign-in",
@@ -401,3 +398,4 @@ function normalizeCombinedSecurity(spec) {
 }
 
 export const swaggerSpec = normalizeCombinedSecurity(addMissingOpenApiOperations(swaggerJSDoc(options)));
+applyInventoryContracts(swaggerSpec);

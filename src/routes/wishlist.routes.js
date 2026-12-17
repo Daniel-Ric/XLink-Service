@@ -3,6 +3,7 @@ import Joi from "joi";
 import crypto from "node:crypto";
 
 import {jwtMiddleware} from "../utils/jwt.js";
+import {assertTokenBinding} from "../utils/tokenBinding.js";
 import {asyncHandler} from "../utils/async.js";
 import {badRequest} from "../utils/httpError.js";
 import {getMCWishlistPage, updateMCWishlist} from "../services/minecraft.service.js";
@@ -12,6 +13,14 @@ const router = express.Router();
 const versionCache = new Map();
 const VERSION_CACHE_TTL_MS = 10 * 60 * 1000;
 const VERSION_CACHE_MAX_ENTRIES = 5000;
+
+function wishlistToken(req, res) {
+    res.setHeader("Cache-Control", "no-store");
+    const mcToken = req.headers["x-mc-token"];
+    if (!mcToken) throw badRequest("Missing x-mc-token header");
+    assertTokenBinding(req.user, "minecraft", mcToken);
+    return mcToken;
+}
 
 function cacheKey(mcToken) {
     return crypto.createHash("sha256").update(mcToken).digest("base64url");
@@ -146,8 +155,7 @@ async function resolveVersions(mcToken, options = {}) {
  *               $ref: '#/components/schemas/ErrorResponse'
  */
 router.post("/list", jwtMiddleware, asyncHandler(async (req, res) => {
-    const mcToken = req.headers["x-mc-token"];
-    if (!mcToken) throw badRequest("Missing x-mc-token header");
+    const mcToken = wishlistToken(req, res);
 
     const schema = Joi.object({
         recentlyViewed: Joi.array().items(Joi.string()).optional()
@@ -249,8 +257,7 @@ router.post("/list", jwtMiddleware, asyncHandler(async (req, res) => {
  *               $ref: '#/components/schemas/ErrorResponse'
  */
 router.post("/item", jwtMiddleware, asyncHandler(async (req, res) => {
-    const mcToken = req.headers["x-mc-token"];
-    if (!mcToken) throw badRequest("Missing x-mc-token header");
+    const mcToken = wishlistToken(req, res);
 
     const schema = Joi.object({
         itemId: Joi.string().required(),

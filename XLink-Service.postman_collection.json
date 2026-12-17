@@ -410,6 +410,7 @@
                 "exec": [
                   "const j = pm.response.json();",
                   "pm.test('has jwt', ()=> pm.expect(j.jwt).to.be.a('string'));",
+                  "if (pm.response.code === 200 && j.jwt) {",
                   "pm.collectionVariables.set('jwt', j.jwt);",
                   "pm.collectionVariables.set('x_xbl_token', j.xboxliveToken || '');",
                   "pm.collectionVariables.set('x_playfab_token', j.playfabToken || '');",
@@ -419,6 +420,8 @@
                   "pm.collectionVariables.set('sessionTicket', j.sessionTicket || '');",
                   "pm.collectionVariables.set('playFabId', j.playFabId || '');",
                   "pm.collectionVariables.set('sample_xuid', j.xuid || '');",
+                  "if (j.gamertag) pm.collectionVariables.set('sample_gamertag', j.gamertag);",
+                  "}",
                   "pm.test('has gamertag', ()=> pm.expect(j.gamertag).to.be.a('string'));"
                 ]
               }
@@ -446,7 +449,7 @@
                 "exec": [
                   "const j = pm.response.json();",
                   "pm.test('new jwt set', ()=> pm.expect(j.jwt).to.be.a('string'));",
-                  "pm.collectionVariables.set('jwt', j.jwt);"
+                  "if (pm.response.code === 200 && j.jwt) pm.collectionVariables.set('jwt', j.jwt);"
                 ]
               }
             }
@@ -1161,7 +1164,7 @@
               "raw": "{\n  \"sessionTicket\": \"{{sessionTicket}}\"\n}"
             },
             "url": "{{baseUrl}}/minecraft/token",
-            "description": "Produces a new Minecraft multiplayer token from PlayFab SessionTicket."
+            "description": "Replaces the Minecraft token and JWT together. Keep the existing sessionTicket."
           },
           "event": [
             {
@@ -1170,7 +1173,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "const j = pm.response.json();",
-                  "if (j.mcToken) pm.collectionVariables.set('x_mc_token', j.mcToken);",
+                  "if (j.mcToken && j.jwt) { pm.collectionVariables.set('jwt', j.jwt); pm.collectionVariables.set('x_mc_token', j.mcToken); }",
                   "pm.test('mcToken present', ()=> pm.expect(j.mcToken).to.be.a('string'));"
                 ]
               }
@@ -1407,7 +1410,32 @@
                   "raw": "{\n  \"device_code\": \"{{device_code}}\"\n}"
                 },
                 "url": "{{baseUrl}}/auth/callback"
-              }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (pm.response.code === 200 && /^application\\/json\\b/i.test(pm.response.headers.get('Content-Type') || '')) {",
+                      "  const j = pm.response.json();",
+                      "  if (j.jwt) {",
+                      "    pm.collectionVariables.set('jwt', j.jwt);",
+                      "    pm.collectionVariables.set('x_xbl_token', j.xboxliveToken || '');",
+                      "    pm.collectionVariables.set('x_playfab_token', j.playfabToken || '');",
+                      "    pm.collectionVariables.set('x_redeem_token', j.redeemToken || '');",
+                      "    pm.collectionVariables.set('x_mc_token', j.mcToken || '');",
+                      "    pm.collectionVariables.set('entity_token', j.entityToken || '');",
+                      "    pm.collectionVariables.set('sessionTicket', j.sessionTicket || '');",
+                      "    pm.collectionVariables.set('playFabId', j.playFabId || '');",
+                      "    pm.collectionVariables.set('sample_xuid', j.xuid || '');",
+                      "    if (j.gamertag) pm.collectionVariables.set('sample_gamertag', j.gamertag);",
+                      "  }",
+                      "}"
+                    ]
+                  }
+                }
+              ]
             },
             {
               "name": "3) GET /auth/whoami",
@@ -1725,7 +1753,7 @@
                 "callback"
               ]
             },
-            "description": "Generated coverage request for GET /auth/browser/callback. Review the endpoint-specific variables before execution."
+            "description": "Microsoft redirects the browser here with the original state and authorization result. Start at GET /auth/browser."
           },
           "event": [
             {
@@ -1734,7 +1762,22 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Returns a documented API response', function () { pm.expect(pm.response.code).to.not.equal(404); });",
-                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
+                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });",
+                  "if (pm.response.code === 200 && /^application\\/json\\b/i.test(pm.response.headers.get('Content-Type') || '')) {",
+                  "  const j = pm.response.json();",
+                  "  if (j.jwt) {",
+                  "    pm.collectionVariables.set('jwt', j.jwt);",
+                  "    pm.collectionVariables.set('x_xbl_token', j.xboxliveToken || '');",
+                  "    pm.collectionVariables.set('x_playfab_token', j.playfabToken || '');",
+                  "    pm.collectionVariables.set('x_redeem_token', j.redeemToken || '');",
+                  "    pm.collectionVariables.set('x_mc_token', j.mcToken || '');",
+                  "    pm.collectionVariables.set('entity_token', j.entityToken || '');",
+                  "    pm.collectionVariables.set('sessionTicket', j.sessionTicket || '');",
+                  "    pm.collectionVariables.set('playFabId', j.playFabId || '');",
+                  "    pm.collectionVariables.set('sample_xuid', j.xuid || '');",
+                  "    if (j.gamertag) pm.collectionVariables.set('sample_gamertag', j.gamertag);",
+                  "  }",
+                  "}"
                 ]
               }
             }
@@ -1830,7 +1873,22 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Returns a documented API response', function () { pm.expect(pm.response.code).to.not.equal(404); });",
-                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
+                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });",
+                  "if (pm.response.code === 200 && /^application\\/json\\b/i.test(pm.response.headers.get('Content-Type') || '')) {",
+                  "  const j = pm.response.json();",
+                  "  if (j.jwt) {",
+                  "    pm.collectionVariables.set('jwt', j.jwt);",
+                  "    pm.collectionVariables.set('x_xbl_token', j.xboxliveToken || '');",
+                  "    pm.collectionVariables.set('x_playfab_token', j.playfabToken || '');",
+                  "    pm.collectionVariables.set('x_redeem_token', j.redeemToken || '');",
+                  "    pm.collectionVariables.set('x_mc_token', j.mcToken || '');",
+                  "    pm.collectionVariables.set('entity_token', j.entityToken || '');",
+                  "    pm.collectionVariables.set('sessionTicket', j.sessionTicket || '');",
+                  "    pm.collectionVariables.set('playFabId', j.playFabId || '');",
+                  "    pm.collectionVariables.set('sample_xuid', j.xuid || '');",
+                  "    if (j.gamertag) pm.collectionVariables.set('sample_gamertag', j.gamertag);",
+                  "  }",
+                  "}"
                 ]
               }
             }
@@ -1879,7 +1937,22 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Returns a documented API response', function () { pm.expect(pm.response.code).to.not.equal(404); });",
-                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
+                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });",
+                  "if (pm.response.code === 200 && /^application\\/json\\b/i.test(pm.response.headers.get('Content-Type') || '')) {",
+                  "  const j = pm.response.json();",
+                  "  if (j.jwt) {",
+                  "    pm.collectionVariables.set('jwt', j.jwt);",
+                  "    pm.collectionVariables.set('x_xbl_token', j.xboxliveToken || '');",
+                  "    pm.collectionVariables.set('x_playfab_token', j.playfabToken || '');",
+                  "    pm.collectionVariables.set('x_redeem_token', j.redeemToken || '');",
+                  "    pm.collectionVariables.set('x_mc_token', j.mcToken || '');",
+                  "    pm.collectionVariables.set('entity_token', j.entityToken || '');",
+                  "    pm.collectionVariables.set('sessionTicket', j.sessionTicket || '');",
+                  "    pm.collectionVariables.set('playFabId', j.playFabId || '');",
+                  "    pm.collectionVariables.set('sample_xuid', j.xuid || '');",
+                  "    if (j.gamertag) pm.collectionVariables.set('sample_gamertag', j.gamertag);",
+                  "  }",
+                  "}"
                 ]
               }
             }
@@ -1901,7 +1974,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"msRefreshToken\": \"{{ms_refresh_token}}\"\n}",
+              "raw": "{\n  \"msRefreshToken\": \"{{ms_refresh_token}}\",\n  \"microsoftAuthFlow\": \"device\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1918,7 +1991,7 @@
                 "refresh"
               ]
             },
-            "description": "Generated coverage request for POST /auth/refresh. Review the endpoint-specific variables before execution."
+            "description": "Example for device sign-in. Use browser for an Entra browser session. Keep the matching credentials from the returned bundle together."
           },
           "event": [
             {
@@ -1927,7 +2000,22 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Returns a documented API response', function () { pm.expect(pm.response.code).to.not.equal(404); });",
-                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
+                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });",
+                  "if (pm.response.code === 200 && /^application\\/json\\b/i.test(pm.response.headers.get('Content-Type') || '')) {",
+                  "  const j = pm.response.json();",
+                  "  if (j.jwt) {",
+                  "    pm.collectionVariables.set('jwt', j.jwt);",
+                  "    pm.collectionVariables.set('x_xbl_token', j.xboxliveToken || '');",
+                  "    pm.collectionVariables.set('x_playfab_token', j.playfabToken || '');",
+                  "    pm.collectionVariables.set('x_redeem_token', j.redeemToken || '');",
+                  "    pm.collectionVariables.set('x_mc_token', j.mcToken || '');",
+                  "    pm.collectionVariables.set('entity_token', j.entityToken || '');",
+                  "    pm.collectionVariables.set('sessionTicket', j.sessionTicket || '');",
+                  "    pm.collectionVariables.set('playFabId', j.playFabId || '');",
+                  "    pm.collectionVariables.set('sample_xuid', j.xuid || '');",
+                  "    if (j.gamertag) pm.collectionVariables.set('sample_gamertag', j.gamertag);",
+                  "  }",
+                  "}"
                 ]
               }
             }
@@ -2234,16 +2322,11 @@
                 "key": "Content-Type",
                 "value": "application/json",
                 "type": "text"
-              },
-              {
-                "key": "x-mc-token",
-                "value": "{{x_mc_token}}",
-                "type": "text"
               }
             ],
             "body": {
               "mode": "raw",
-              "raw": "{}",
+              "raw": "{\n  \"playfabToken\": \"{{x_playfab_token}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2261,7 +2344,7 @@
                 "refresh"
               ]
             },
-            "description": "Generated coverage request for POST /minecraft/token/refresh. Review the endpoint-specific variables before execution."
+            "description": "Use the PlayFab XSTS token from the same login to refresh the JWT, PlayFab session ticket and Minecraft token together. The collection replaces credentials only after a complete response."
           },
           "event": [
             {
@@ -2270,7 +2353,16 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Returns a documented API response', function () { pm.expect(pm.response.code).to.not.equal(404); });",
-                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
+                  "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });",
+                  "if (pm.response.code === 200) {",
+                  "  const j = pm.response.json();",
+                  "  if (['jwt', 'sessionTicket', 'mcToken', 'playFabId'].every(key => typeof j[key] === 'string' && j[key].length > 0)) {",
+                  "    pm.collectionVariables.set('jwt', j.jwt);",
+                  "    pm.collectionVariables.set('sessionTicket', j.sessionTicket);",
+                  "    pm.collectionVariables.set('x_mc_token', j.mcToken);",
+                  "    pm.collectionVariables.set('playFabId', j.playFabId);",
+                  "  }",
+                  "}"
                 ]
               }
             }

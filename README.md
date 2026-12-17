@@ -161,7 +161,7 @@ Authentication responses include `microsoftAuthFlow` (`browser` or `device`). Cl
 
 Client handoff sessions created by `POST /auth/browser/session` use a private, one-time polling token. First-time clients may create a session without a JWT. During re-authentication, clients should include their valid XLink bearer JWT; the Microsoft account completing the browser flow must then have the same XUID, and mismatched logins are discarded.
 
-API JWTs contain non-reversible fingerprints of Xbox, redeem and PlayFab credentials issued with them. Protected routes reject those supplied upstream credentials when they are not bound to the current API JWT. Minecraft tokens are refreshed independently, so their issuing endpoint is protected through the bound PlayFab session ticket instead of pinning a short-lived Minecraft token into the JWT. Existing JWTs issued before this contract change must be replaced by completing or refreshing the Microsoft authentication flow.
+API JWTs contain fingerprints of the Xbox, redeem, PlayFab and Minecraft credentials issued with them. Use credentials from the same login. Keep the replacement `jwt` and `mcToken` returned by `POST /minecraft/token` together. `POST /minecraft/token/refresh` also rotates the `sessionTicket`. Existing clients must update the JWT when they replace a Minecraft token. Inventory, wishlist, messaging, gifting and profile reads validate the session binding.
 
 Microsoft references used for this implementation:
 
@@ -367,7 +367,7 @@ curl -X POST http://localhost:3000/debug/decode-token   -H "Authorization: Beare
 | POST   | `/messaging/inbox/start`           | Marketplace inbox session (start/resume)              | `x-mc-token` |
 | POST   | `/messaging/session/start`         | Alias of inbox start                                  | `x-mc-token` |
 | POST   | `/messaging/inbox/event`           | Mark seen/delete message events                       | `x-mc-token` |
-| POST   | `/minecraft/token`                 | Create Minecraft multiplayer token from SessionTicket | —            |
+| POST   | `/minecraft/token`                 | Issue Minecraft token and matching JWT from SessionTicket | —            |
 | POST   | `/minecraft/token/refresh`         | Rotate SessionTicket + Minecraft token + bound API JWT | —            |
 
 ### PlayFab
@@ -527,8 +527,8 @@ Please follow the code style and provide clear descriptions to ease reviews.
 * **How do I obtain `x-xbl-token`?**  
   From `/auth/callback` — it returns JWT, XBL/XSTS, PlayFab, and MC tokens.
 
-* **Missing `x-mc-token`?**  
-  Either get it from `/auth/callback` or create one via `/minecraft/token` using a PlayFab SessionTicket.
+* **Missing `x-mc-token`?**
+  Use the `mcToken` and matching JWT from `/auth/callback` or `/minecraft/token/refresh`.
 
 * **Title localization & images?**  
   Send `Accept-Language` (e.g., `en-US,en;q=0.9`) with TitleHub endpoints.

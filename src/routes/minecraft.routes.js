@@ -48,7 +48,10 @@ router.post("/token", jwtMiddleware, asyncHandler(async (req, res) => {
     if (error) throw badRequest(error.message);
     const mcToken = await getMCToken(value.sessionTicket);
     preventTokenCaching(res);
-    res.json({mcToken});
+    const {xuid, gamertag, uhs, playFabId, redeemRelyingParty} = req.user;
+    const tokenBindings = mergeTokenBindings(req.user.tokenBindings, {minecraft: mcToken});
+    const jwt = signJwt({xuid, gamertag, uhs, playFabId, redeemRelyingParty, tokenBindings});
+    res.json({mcToken, jwt, expiresIn: env.JWT_EXPIRES_IN || "1h"});
 }));
 
 /**

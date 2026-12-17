@@ -2,6 +2,7 @@ import express from "express";
 import Joi from "joi";
 
 import {jwtMiddleware} from "../utils/jwt.js";
+import {assertTokenBinding} from "../utils/tokenBinding.js";
 import {asyncHandler} from "../utils/async.js";
 import {badRequest} from "../utils/httpError.js";
 import {sendMarketplaceMessageEvents, startMarketplaceMessagingSession} from "../services/minecraft.service.js";
@@ -79,6 +80,7 @@ const router = express.Router();
 router.post(["/inbox/start", "/session/start"], jwtMiddleware, asyncHandler(async (req, res) => {
     const mcToken = req.headers["x-mc-token"];
     if (!mcToken) throw badRequest("Missing x-mc-token header");
+    assertTokenBinding(req.user, "minecraft", mcToken);
 
     const schema = Joi.object({
         continuationToken: Joi.string().optional(),
@@ -200,6 +202,7 @@ router.post(["/inbox/start", "/session/start"], jwtMiddleware, asyncHandler(asyn
 router.post("/inbox/event", jwtMiddleware, asyncHandler(async (req, res) => {
     const mcToken = req.headers["x-mc-token"];
     if (!mcToken) throw badRequest("Missing x-mc-token header");
+    assertTokenBinding(req.user, "minecraft", mcToken);
 
     const schema = Joi.object({
         sessionId: Joi.string().optional(),

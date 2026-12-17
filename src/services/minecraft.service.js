@@ -2,8 +2,8 @@ import {randomUUID} from "crypto";
 import jwtLib from "jsonwebtoken";
 
 import {env} from "../config/env.js";
-import {HttpError, badGateway, badRequest, conflict, forbidden, internal, unauthorized} from "../utils/httpError.js";
-import {createHttp, UPSTREAM_INVALID_SUCCESS} from "../utils/http.js";
+import {HttpError, badGateway, badRequest, conflict, forbidden, internal, tooManyRequests, unauthorized} from "../utils/httpError.js";
+import {createHttp} from "../utils/http.js";
 
 const AUTH_BASE = "https://authorization.franchise.minecraft-services.net/api/v1.0/session/start";
 export const ENTITLEMENTS_BASE = "https://entitlements.mktpl.minecraft-services.net/api/v1.0";
@@ -97,6 +97,7 @@ export async function getMCToken(sessionTicket, {deviceId, ageRange} = {}) {
         };
         if (ageRange) payload.user.ageRange = ageRange;
         const res = await http.post(AUTH_BASE, payload, {
+            maxRedirects: 0,
             headers: {
                 Accept: "application/json",
                 charset: "utf-8",
@@ -109,29 +110,15 @@ export async function getMCToken(sessionTicket, {deviceId, ageRange} = {}) {
             return authorizationHeader;
         }
 
-        const isString = typeof res.data === "string";
-        throw badGateway("Failed to get Minecraft token", {
-            status: 502,
-            json: !isString ? res.data : undefined,
-            htmlSnippet: isString ? res.data.slice(0, 800) : undefined
-        });
+        throw badGateway("Failed to get Minecraft token");
     } catch (err) {
         if (err instanceof HttpError) throw err;
-        if (err.code === UPSTREAM_INVALID_SUCCESS) {
-            throw badGateway("Failed to get Minecraft token", err.message);
-        }
         const status = err.response?.status;
-        const detail = err.details || err.response?.data || err.message || err;
-        if (status === 401) {
-            throw unauthorized("Failed to get Minecraft token", detail);
-        }
-        if (status === 403) {
-            throw forbidden("Failed to get Minecraft token", detail);
-        }
-        if (status && status >= 400 && status < 500) {
-            throw unauthorized("Failed to get Minecraft token", detail);
-        }
-        throw internal("Failed to get Minecraft token", detail);
+        if (status === 401) throw unauthorized("Failed to get Minecraft token");
+        if (status === 403) throw forbidden("Failed to get Minecraft token");
+        if (status === 429) throw tooManyRequests("Minecraft token rate limit exceeded");
+        if (status >= 400 && status < 500) throw badRequest("Failed to get Minecraft token");
+        throw badGateway("Failed to get Minecraft token");
     }
 }
 
