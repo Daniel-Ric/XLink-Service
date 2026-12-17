@@ -112,12 +112,12 @@ router.post("/decode-token", jwtMiddleware, asyncHandler(async (req, res) => {
     const schema = Joi.object({
         token: Joi.string(),
         type: Joi.string().valid("jwt", "xsts", "mc"),
-        tokens: Joi.object().pattern(/.*/, Joi.string())
-    });
+        tokens: Joi.object().min(1).pattern(/.*/, Joi.string())
+    }).xor("token", "tokens");
     const {value, error} = schema.validate(req.body || {});
     if (error) throw badRequest(error.message);
     if (value.tokens && typeof value.tokens === "object") {
-        const out = {};
+        const out = Object.create(null);
         for (const [k, v] of Object.entries(value.tokens)) out[k] = decodeOne(v);
         return res.json({ok: true, decoded: out});
     }

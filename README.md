@@ -396,6 +396,9 @@ The previous Store RedeemNow contract accepted `market`, `locale`, and browser o
 Claim returns `result.succeeded` and `result.failed` with `codeOutcome: "unverified"`. The upstream response can contain earlier purchases and does not reliably identify the entry for the submitted code. xLink sends each transaction once and reports a timeout or ambiguous upstream response as `MARKETPLACE_OUTCOME_UNKNOWN`. Check the account's inventory before resubmitting a code after an ambiguous response. Receipt sync is an explicit call using the original receipt.
 
 ### Debug & Health
+
+The debug token decoder accepts either one token or a nonempty token map.
+
 | Method | Endpoint              | Description                          |
 |-------:|-----------------------|--------------------------------------|
 | POST   | `/debug/decode-token` | Decode JWT, XSTS (XBL3.0), MCToken, and PlayFab sessionTicket token (no verify) |
