@@ -98,7 +98,7 @@ Validated via Joi (`src/config/env.js`).
 | `LOG_LEVEL`        | `info`        | General log level                                                        |
 | `LOG_PRETTY`       | `true` (dev)  | Pretty logs (`true`/`false`), defaults to `false` in production           |
 | `MC_GAME_VERSION`  | `1.26.71`     | Minecraft game version for token generation                              |
-| `MC_NETWORK_PROTOCOL_VERSION` | `2259` | Bedrock network protocol for Minecraft token requests |
+| `MC_NETWORK_PROTOCOL_VERSION` | `2259` | Bedrock network protocol for Realms invitation requests |
 | `MC_PLATFORM`      | `Windows10`   | Platform identifier for Minecraft                                        |
 | `PLAYFAB_TITLE_ID` | `20ca2`       | PlayFab Title ID                                                         |
 | `ACCEPT_LANGUAGE`  | `en-US`       | Default `Accept-Language` for TitleHub                                   |
@@ -393,7 +393,7 @@ Omit `playFabId` when requesting the profile version or transactions. These call
 | GET    | `/inventory/minecraft/search`      | Search entitlements (`productId`, `q`, `limit`)       | `x-mc-token` |
 | POST   | `/wishlist/list`                   | Marketplace wishlist page                             | `x-mc-token` |
 | POST   | `/wishlist/item`                   | Add/remove Marketplace wishlist item                  | `x-mc-token` |
-| POST   | `/messaging/inbox`                 | Minecraft Inbox with category history | `x-mc-token` |
+| POST   | `/messaging/inbox`                 | Minecraft Inbox with category history and optional Realms invitations | `x-mc-token` |
 | POST   | `/messaging/inbox/start`           | Marketplace inbox session (start/resume)              | `x-mc-token` |
 | POST   | `/messaging/session/start`         | Alias of inbox start                                  | `x-mc-token` |
 | POST   | `/messaging/inbox/event`           | Message events, badge settings and bulk actions       | `x-mc-token` |
@@ -429,6 +429,8 @@ Session routes preserve the original Minecraft envelope. Use `result.id` for the
 The dedicated settings and bulk routes start a session if no session ID is supplied. The low-level event route preserves direct single-message deletes for existing integrations. Confirm the selected message in your UI before submitting a delete event.
 
 In `/event`, `Impression`, `ControlImpression`, `Dismiss`, `Delete`, `Click` and `Submit` require `instanceId` and `reportId`. Clicks also require `buttonId` and submissions require `sentimentSubmittedOption`. `SettingsUpdate` takes the two badge flags inside `inboxSettings`. `ReadAll` and `DeleteAllRead` each require `confirm: true`, including in a batch. xLink supplies a UTC timestamp if omitted. Include a time zone with explicit `eventDateTime` values.
+
+**Realms invitations** use a bearer JWT and `x-xbl-user-token` containing the `xblToken` from the same login. Sign in again if the JWT predates this binding. `POST /messaging/inbox/invites` returns the Realms list and accepts `{"pendingOnly":true}`. To include the list and its normalized messages in the main Inbox, send `{"includeInvites":true}` with both token headers. Game invitations delivered via live multiplayer events are outside the Realms list. Use `/invites/accept`, `/invites/reject` or `/invites/delete` with `invitationId` and `confirm: true`. Deletion is restricted to accepted, rejected or expired invitations.
 
 **Subscriptions and report status** require a bearer JWT and its matching `x-mc-token`. The subscription route reads `/api/v1.0/subscriptions/client/state` from Minecraft Entitlements. Each entry in `products` has the upstream product key in `type`, a readable `name` that falls back to the key, and separate `active` and `expired` lists. A missing list is `null`. An empty list means the service returned no entries for that status. The service may omit older subscriptions.
 

@@ -15,6 +15,7 @@ import {
     startMarketplaceMessagingSession
 } from "../services/minecraft.service.js";
 import {getInboxMessage, getMarketplaceInbox, updateInboxMessage} from "../services/inbox.service.js";
+import inboxInvitesRoutes from "./inboxInvites.routes.js";
 
 const router = express.Router();
 const sessionId = Joi.string().pattern(/^[\x21-\x7e]{1,256}$/);
@@ -61,7 +62,8 @@ function messagingHandler(action, fields) {
         const {value, error} = schema.validate(req.body ?? {});
         if (error) throw badRequest(error.message);
         value.sessionHeaderId = req.headers["x-mc-session-id"] || req.headers["session-id"];
-        const result = await action(mcToken, value);
+        const auth = {xblToken: req.headers["x-xbl-user-token"], user: req.user};
+        const result = await action(mcToken, value, auth);
         if (result.sessionHeaderId) res.setHeader("Session-Id", result.sessionHeaderId);
         res.json(result.data);
     });
@@ -83,6 +85,7 @@ function inboxEvent(eventType, fields) {
     }, {...session, ...fields});
 }
 
+router.use("/inbox", inboxInvitesRoutes);
 router.use(jwtMiddleware);
 
 router.post(["/inbox/start", "/session/start"], messagingHandler(startMarketplaceMessagingSession, start));
@@ -94,6 +97,7 @@ router.post("/inbox/player-safety", messagingHandler(getPlayerSafetyMessages, {s
 router.post("/inbox", messagingHandler(getMarketplaceInbox, {
     ...start,
     category,
+    includeInvites: Joi.boolean().strict().default(false),
     allPages: Joi.boolean().strict().default(true)
 }));
 router.post("/inbox/message", messagingHandler(getInboxMessage, Joi.object({

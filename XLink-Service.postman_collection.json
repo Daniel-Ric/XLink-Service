@@ -2,7 +2,7 @@
   "info": {
     "name": "XLink-Service API (Xbox + Minecraft) – Postman Collection",
     "_postman_id": "f6f0a9ad-8b9a-4a2f-8b9f-ult-000000000001",
-    "description": "A comprehensive Postman collection for the local REST API in your project. Includes ALL routes, extensive variables, examples, workflows, pre-request scripts, tests, dynamic helpers, and Postman Visualizer examples.\n\nAssumptions:\n- Server runs at http://localhost:3000\n- JWT secret is configured and you'll obtain a JWT via /auth/callback.\n- Xbox Live / PlayFab / Minecraft tokens are returned by /auth/callback.\n\nTips:\n- Use the folders in order (Health → Auth → Lookup → Profile → Titles → Captures → People → Presence → Achievements → Stats → Inventory → PlayFab → Minecraft → Debug → Workflows → Negative Tests → Utilities & Visualizers).\n- Collection-level auth uses Bearer {{jwt}}. Many routes also require header x-xbl-token ({{x_xbl_token}}) and some require x-mc-token ({{x_mc_token}}).\n- Tests save important values (jwt, x_xbl_token, x_mc_token, x_playfab_token, x_redeem_token, sessionTicket, playFabId, xuid) into collection variables automatically.",
+    "description": "A comprehensive Postman collection for the local REST API in your project. Includes ALL routes, extensive variables, examples, workflows, pre-request scripts, tests, dynamic helpers, and Postman Visualizer examples.\n\nAssumptions:\n- Server runs at http://localhost:3000\n- JWT secret is configured and you'll obtain a JWT via /auth/callback.\n- Xbox Live / PlayFab / Minecraft tokens are returned by /auth/callback.\n\nTips:\n- Use the folders in order (Health → Auth → Lookup → Profile → Titles → Captures → People → Presence → Achievements → Stats → Inventory → PlayFab → Minecraft → Debug → Workflows → Negative Tests → Utilities & Visualizers).\n- Collection-level auth uses Bearer {{jwt}}. Many routes also require header x-xbl-token ({{x_xbl_token}}) and some require x-mc-token ({{x_mc_token}}).\n- Tests save important values (jwt, x_xbl_token, xblToken, x_mc_token, x_playfab_token, x_redeem_token, sessionTicket, playFabId, xuid) into collection variables automatically.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "version": {
       "major": 2,
@@ -112,6 +112,12 @@
       "value": "",
       "type": "string",
       "description": "Format: XBL3.0 x={uhs};{xstsToken}"
+    },
+    {
+      "key": "xblToken",
+      "value": "",
+      "type": "string",
+      "description": "Raw Xbox user token from the same login for x-xbl-user-token. Separate from the Xbox XSTS header."
     },
     {
       "key": "x_mc_token",
@@ -275,6 +281,12 @@
       "value": "",
       "type": "string",
       "description": "Optional messaging Session-Id. Enable the corresponding header when resuming a session."
+    },
+    {
+      "key": "inbox_invitation_id",
+      "value": "",
+      "type": "string",
+      "description": "Invitation ID from the invites endpoint."
     },
     {
       "key": "inbox_button_id",
@@ -467,6 +479,7 @@
                   "if (pm.response.code === 200 && j.jwt) {",
                   "pm.collectionVariables.set('jwt', j.jwt);",
                   "pm.collectionVariables.set('x_xbl_token', j.xboxliveToken || '');",
+                  "pm.collectionVariables.set('xblToken', j.xblToken || '');",
                   "pm.collectionVariables.set('x_playfab_token', j.playfabToken || '');",
                   "pm.collectionVariables.set('x_redeem_token', j.redeemToken || '');",
                   "pm.collectionVariables.set('x_mc_token', j.mcToken || '');",
@@ -1562,6 +1575,7 @@
                       "  if (j.jwt) {",
                       "    pm.collectionVariables.set('jwt', j.jwt);",
                       "    pm.collectionVariables.set('x_xbl_token', j.xboxliveToken || '');",
+                      "    pm.collectionVariables.set('xblToken', j.xblToken || '');",
                       "    pm.collectionVariables.set('x_playfab_token', j.playfabToken || '');",
                       "    pm.collectionVariables.set('x_redeem_token', j.redeemToken || '');",
                       "    pm.collectionVariables.set('x_mc_token', j.mcToken || '');",
@@ -1908,6 +1922,7 @@
                   "  if (j.jwt) {",
                   "    pm.collectionVariables.set('jwt', j.jwt);",
                   "    pm.collectionVariables.set('x_xbl_token', j.xboxliveToken || '');",
+                  "    pm.collectionVariables.set('xblToken', j.xblToken || '');",
                   "    pm.collectionVariables.set('x_playfab_token', j.playfabToken || '');",
                   "    pm.collectionVariables.set('x_redeem_token', j.redeemToken || '');",
                   "    pm.collectionVariables.set('x_mc_token', j.mcToken || '');",
@@ -2019,6 +2034,7 @@
                   "  if (j.jwt) {",
                   "    pm.collectionVariables.set('jwt', j.jwt);",
                   "    pm.collectionVariables.set('x_xbl_token', j.xboxliveToken || '');",
+                  "    pm.collectionVariables.set('xblToken', j.xblToken || '');",
                   "    pm.collectionVariables.set('x_playfab_token', j.playfabToken || '');",
                   "    pm.collectionVariables.set('x_redeem_token', j.redeemToken || '');",
                   "    pm.collectionVariables.set('x_mc_token', j.mcToken || '');",
@@ -2083,6 +2099,7 @@
                   "  if (j.jwt) {",
                   "    pm.collectionVariables.set('jwt', j.jwt);",
                   "    pm.collectionVariables.set('x_xbl_token', j.xboxliveToken || '');",
+                  "    pm.collectionVariables.set('xblToken', j.xblToken || '');",
                   "    pm.collectionVariables.set('x_playfab_token', j.playfabToken || '');",
                   "    pm.collectionVariables.set('x_redeem_token', j.redeemToken || '');",
                   "    pm.collectionVariables.set('x_mc_token', j.mcToken || '');",
@@ -2146,6 +2163,7 @@
                   "  if (j.jwt) {",
                   "    pm.collectionVariables.set('jwt', j.jwt);",
                   "    pm.collectionVariables.set('x_xbl_token', j.xboxliveToken || '');",
+                  "    pm.collectionVariables.set('xblToken', j.xblToken || '');",
                   "    pm.collectionVariables.set('x_playfab_token', j.playfabToken || '');",
                   "    pm.collectionVariables.set('x_redeem_token', j.redeemToken || '');",
                   "    pm.collectionVariables.set('x_mc_token', j.mcToken || '');",
@@ -4724,7 +4742,7 @@
     },
     {
       "name": "20) Minecraft Inbox",
-      "description": "Use the bearer JWT from the same login. Minecraft messages use x-mc-token. Browse first, then copy the required IDs into collection variables. For raw messaging calls, enable one session header to resume a session. x-mc-session-id takes precedence over Session-Id.",
+      "description": "Use the bearer JWT from the same login. Minecraft messages use x-mc-token and Realms invitations use x-xbl-user-token. Browse first, then copy the required IDs into collection variables. For raw messaging calls, enable one session header to resume a session. x-mc-session-id takes precedence over Session-Id.",
       "item": [
         {
           "name": "POST /messaging/inbox",
@@ -4742,6 +4760,12 @@
                 "type": "text"
               },
               {
+                "key": "x-xbl-user-token",
+                "value": "{{xblToken}}",
+                "type": "text",
+                "disabled": true
+              },
+              {
                 "key": "x-mc-session-id",
                 "value": "{{inbox_session_id}}",
                 "type": "text",
@@ -4756,7 +4780,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"allPages\": true\n}",
+              "raw": "{\n  \"allPages\": true,\n  \"includeInvites\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4773,7 +4797,7 @@
                 "inbox"
               ]
             },
-            "description": "Browse the inbox and its categories. Optional filters and paging fields are category, sessionId, previousSessionId, continuationToken and sessionContext. Set allPages to false for just the first page."
+            "description": "Browse the inbox and its categories. To include Realms invitations enable x-xbl-user-token and set includeInvites to true. Optional filters and paging fields are category, sessionId, previousSessionId, continuationToken and sessionContext. Set allPages to false for just the first page."
           }
         },
         {
@@ -5643,6 +5667,198 @@
                 "exec": [
                   "pm.test('Returns a documented API response', function () { pm.expect(pm.response.code).to.not.equal(404); });",
                   "pm.test('Has request correlation id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /messaging/inbox/invites",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-xbl-user-token",
+                "value": "{{xblToken}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pendingOnly\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/inbox/invites",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "inbox",
+                "invites"
+              ]
+            },
+            "description": "List Realms invitations. Set pendingOnly to true to show pending invitations only."
+          }
+        },
+        {
+          "name": "POST /messaging/inbox/invites/accept",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-xbl-user-token",
+                "value": "{{xblToken}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"invitationId\": \"{{inbox_invitation_id}}\",\n  \"confirm\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/inbox/invites/accept",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "inbox",
+                "invites",
+                "accept"
+              ]
+            },
+            "description": "Accept one Realms invitation by invitationId. Set confirm to true after reviewing the request."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.execution.skipRequest();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /messaging/inbox/invites/reject",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-xbl-user-token",
+                "value": "{{xblToken}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"invitationId\": \"{{inbox_invitation_id}}\",\n  \"confirm\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/inbox/invites/reject",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "inbox",
+                "invites",
+                "reject"
+              ]
+            },
+            "description": "Reject one Realms invitation by invitationId. Set confirm to true after reviewing the request."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.execution.skipRequest();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /messaging/inbox/invites/delete",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-xbl-user-token",
+                "value": "{{xblToken}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"invitationId\": \"{{inbox_invitation_id}}\",\n  \"confirm\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/messaging/inbox/invites/delete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "messaging",
+                "inbox",
+                "invites",
+                "delete"
+              ]
+            },
+            "description": "Delete an accepted, rejected or expired Realms invitation. Set confirm to true after reviewing the request."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.execution.skipRequest();"
                 ]
               }
             }

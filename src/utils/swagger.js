@@ -44,7 +44,7 @@ const options = {
         }, {
             name: "Minecraft", description: "Minecraft multiplayer token helper and Marketplace-related features."
         }, {
-            name: "Messaging", description: "Minecraft inbox, message actions and sessions."
+            name: "Messaging", description: "Minecraft inbox, message actions, settings, sessions and Realms invitations."
         }, {
             name: "Gifting", description: "Minecraft Marketplace gift checks, purchases and receiving."
         }, {
@@ -59,6 +59,8 @@ const options = {
             securitySchemes: {
                 BearerAuth: {type: "http", scheme: "bearer", bearerFormat: "JWT"}, XBLToken: {
                     type: "apiKey", in: "header", name: "x-xbl-token", description: "XBL3.0 x={uhs};{xstsToken}"
+                }, XBLUserToken: {
+                    type: "apiKey", in: "header", name: "x-xbl-user-token", description: "Xbox user token (xblToken) from the same login."
                 }, MCToken: {
                     type: "apiKey",
                     in: "header",
@@ -395,6 +397,7 @@ function normalizeCombinedSecurity(spec) {
                 .map(parameter => String(parameter.name).toLowerCase()));
             const requirement = {BearerAuth: []};
             if (requiredHeaders.has("x-xbl-token")) requirement.XBLToken = [];
+            if (requiredHeaders.has("x-xbl-user-token")) requirement.XBLUserToken = [];
             if (requiredHeaders.has("x-mc-token")) requirement.MCToken = [];
             if (Object.keys(requirement).length > 1) operation.security = [requirement];
         }

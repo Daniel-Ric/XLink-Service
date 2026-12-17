@@ -15,6 +15,11 @@ const category = {
 };
 const buttonId = {...identifier, description: "ID of a button on the selected message."};
 const sentimentSubmittedOption = {...identifier, description: "Option ID from the selected feedback message.", example: "sentimentOptionOne"};
+const invitationId = {...id, maxLength: 256, pattern: "^[a-zA-Z0-9_-]+$"};
+const userToken = {
+    in: "header", name: "x-xbl-user-token", required: true, schema: id,
+    description: "Xbox user token (xblToken) from the same login."
+};
 const headers = [
     {in: "header", name: "x-mc-token", required: true, schema: id, description: "Full MCToken value from the same login."},
     {in: "header", name: "x-mc-session-id", required: false, schema: sessionId, description: "Overrides the Session-Id header."},
@@ -35,13 +40,14 @@ function list(items) {
 
 const settings = {showMessageBadges: flag, showInvitationBadges: flag};
 const inboxSettings = body(settings, Object.keys(settings));
+const invites = list(record({invitationId: id, status: text}, ["invitationId"]));
 const date = {oneOf: [text, {type: "number"}]};
 const messageFields = {
     id, instanceId: id, reportId: text, inboxCategory: text, template: text, status: text, isControl: flag,
     sender: text, senderId: text, dateReceived: date, expirationDate: {oneOf: [{...text, nullable: true}, {type: "number"}]},
     messageText: record({header: text, body: text}), giftId: text,
     buttons: {oneOf: [list(record({id})), {type: "object", additionalProperties: record({text})}]},
-    messageItemList: list(record({button: record({id})}))
+    messageItemList: list(record({button: record({id})})), invitationId, invType: count, invStatus: {type: "integer"}
 };
 const message = record({
     ...messageFields,
@@ -66,7 +72,7 @@ const rawInbox = record({
 }, ["result"]);
 const inbox = record({
     sessionId, continuationToken: {...continuationToken, nullable: true}, inboxVersion,
-    inboxSettings: record(settings, Object.keys(settings)), complete: flag,
+    inboxSettings: record(settings, Object.keys(settings)), complete: flag, invites,
     categories: list(record({
         type: category, name: text, imageUrl: {...text, nullable: true}, canDeleteMessages: flag, ...counts,
         continuationToken: {...pageToken, nullable: true}, complete: flag, messages: list(message)
@@ -121,10 +127,16 @@ function operation(summary, schema, response = eventResult, description, paramet
     }};
 }
 
+function inviteAction(summary, action, description) {
+    const result = record({invitationId, action: {...text, enum: [action]}, status: {type: "integer"}}, ["invitationId", "action", "status"]);
+    return operation(summary, body({invitationId, confirm}, ["invitationId", "confirm"]), result, description, [userToken]);
+}
+
 export const messagingPaths = {
     "/messaging/inbox": operation("Get the Minecraft inbox", body({
-        ...start, category, allPages: {...flag, default: true}
-    }), inbox, "Check complete and each category's continuationToken for remaining pages."),
+        ...start, category, allPages: {...flag, default: true}, includeInvites: {...flag, default: false}
+    }), inbox, "Check complete and each category's continuationToken for remaining pages. To include Realms invitations, omit category or select invites.",
+        [...headers, {...userToken, required: false, description: "Required when includeInvites is true. Supply xblToken from the same login."}]),
     "/messaging/inbox/start": operation("Start or resume a Marketplace inbox session", body(start), rawInbox,
         "Reuse result.id as the sessionId and result.continuationToken as the global token for refresh and events."),
     "/messaging/session/start": operation("Start messaging session (alias)", body(start), rawInbox),
@@ -149,5 +161,11 @@ export const messagingPaths = {
     "/messaging/inbox/read-all": operation("Mark all messages as read", body({...session, confirm}, ["confirm"])),
     "/messaging/inbox/delete-all-read": operation("Delete all eligible read messages", body({...session, confirm}, ["confirm"])),
     "/messaging/inbox/event": operation("Send a messaging event or batch", event, eventResult,
-        "Provide a single event or an events array. ReadAll and DeleteAllRead require confirm set to true on each event.")
+        "Provide a single event or an events array. ReadAll and DeleteAllRead require confirm set to true on each event."),
+    "/messaging/inbox/invites": operation("List Realms invitations", body({pendingOnly: {...flag, default: false}}),
+        record({invites}, ["invites"]), "Returns all invitations by default.", [userToken]),
+    "/messaging/inbox/invites/accept": inviteAction("Accept a Realms invitation", "accept"),
+    "/messaging/inbox/invites/reject": inviteAction("Reject a Realms invitation", "reject"),
+    "/messaging/inbox/invites/delete": inviteAction("Delete a Realms invitation", "delete",
+        "Only accepted, rejected and expired invitations can be deleted.")
 };

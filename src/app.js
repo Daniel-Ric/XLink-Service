@@ -131,6 +131,7 @@ const corsOptions = {
         "Authorization",
         "X-Requested-With",
         "x-xbl-token",
+        "x-xbl-user-token",
         "xbl-token",
         "x-mc-token",
         "x-mc-session-id",

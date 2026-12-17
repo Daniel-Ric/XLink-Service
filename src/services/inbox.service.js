@@ -6,6 +6,7 @@ import {
     sendMarketplaceMessageEvents,
     startMarketplaceMessagingSession
 } from "./minecraft.service.js";
+import {getInboxInvites} from "./inboxInvites.service.js";
 
 const day = 86400000;
 const pageLimit = 100;
@@ -101,8 +102,10 @@ async function loadCategory(mcToken, session, category, seen, now) {
     }
 }
 
-export async function getMarketplaceInbox(mcToken, options = {}) {
+export async function getMarketplaceInbox(mcToken, options = {}, auth) {
     const filter = options.category && categoryKey(options.category);
+    if (options.includeInvites && filter && filter !== "invites") throw badRequest("Invites excluded by category");
+    const invitations = options.includeInvites ? await getInboxInvites(auth) : undefined;
     const session = await startMarketplaceMessagingSession(mcToken, options);
     const result = session.data.result;
     validateTotals(result.inboxSummary);
@@ -131,6 +134,20 @@ export async function getMarketplaceInbox(mcToken, options = {}) {
         }
         categories.set(filter, categoryData(filter));
     }
+    if (invitations) {
+        const category = categories.get("invites") || categoryData("Invites");
+        for (const invite of invitations.invites) {
+            if (category.messages.some(message => message.invitationId === invite.invitationId)) continue;
+            const invStatus = ["ACTIVE", "ACCEPTED", "REJECTED", "EXPIRED"].indexOf(invite.status);
+            const dateReceived = typeof invite.date === "string" && /^\d+$/.test(invite.date) ? Number(invite.date) : invite.date;
+            const message = inboxMessage({...invite, dateReceived, invType: 1, invStatus}, category, now);
+            message.read = invStatus > 0;
+            message.expired = invStatus === 3;
+            message.canDelete = category.canDeleteMessages === true && invStatus > 0;
+            category.messages.push(message);
+        }
+        categories.set(category.type, category);
+    }
 
     const selected = filter ? [categories.get(filter)] : [...categories.values()];
     for (const category of selected) {
@@ -152,7 +169,8 @@ export async function getMarketplaceInbox(mcToken, options = {}) {
             inboxVersion: result.inboxVersion,
             inboxSettings: {showInvitationBadges: true, showMessageBadges: true, ...result.inboxSettings},
             categories: selected,
-            complete
+            complete,
+            ...invitations
         }
     };
 }
