@@ -1,3 +1,4 @@
+import {setTimeout as delay} from "node:timers/promises";
 import {env} from "../config/env.js";
 import {badGateway, badRequest, forbidden, notFound, tooManyRequests, unauthorized} from "../utils/httpError.js";
 import {createHttp} from "../utils/http.js";
@@ -66,12 +67,12 @@ export async function loginWithXbox(xstsToken, titleId = env.PLAYFAB_TITLE_ID) {
     return data;
 }
 
-async function readPlayFab(path, body, headers, resource, titleId = env.PLAYFAB_TITLE_ID) {
+async function readPlayFab(path, body, headers, resource, titleId = env.PLAYFAB_TITLE_ID, signal) {
     const url = `https://${resolvePlayFabTitleId(titleId)}.playfabapi.com/${path}`;
     try {
         const {data} = await http.post(url, body, {
             headers: {"Content-Type": "application/json", Accept: "application/json", ...headers},
-            maxRedirects: 0
+            maxRedirects: 0, signal
         });
         return data?.data;
     } catch (err) {
@@ -125,6 +126,120 @@ function playerEntity(entityData) {
         throw badGateway("Invalid PlayFab player entity");
     }
     return {Type, Id};
+}
+
+export async function getPlayFabTransactions(entityData, {collectionId = "default", count = 50, continuationToken, since, until} = {}, signal) {
+    const entity = playerEntity(entityData);
+    const body = {Entity: entity, CollectionId: collectionId, Count: count};
+    if (continuationToken) body.ContinuationToken = continuationToken;
+    if (since) body.Filter = `timestamp ge ${new Date(since).toISOString()}`;
+    if (until) body.Filter += ` and timestamp le ${new Date(until).toISOString()}`;
+    const data = await readPlayFab("Inventory/GetTransactionHistory", body, {
+        "X-EntityToken": entityData.EntityToken,
+        "Accept-Encoding": "gzip"
+    }, "transaction history", env.PLAYFAB_TITLE_ID, signal);
+    const transactions = data?.Transactions;
+    const next = data?.ContinuationToken;
+    if (!Array.isArray(transactions) || !transactions.every(isRecord) ||
+        (next != null && typeof next !== "string")) {
+        throw badGateway("Invalid PlayFab transaction history");
+    }
+    return {entity, collectionId, transactions, pageCount: transactions.length, continuationToken: next || null};
+}
+
+export function sixMonthsLater(start) {
+    const end = new Date(start);
+    end.setUTCMonth(start.getUTCMonth() + 6);
+    if (end.getUTCDate() !== start.getUTCDate()) end.setUTCDate(0);
+    return end;
+}
+
+function historyStart(account, entity, now) {
+    if (entity.Type === "master_player_account" && account.PlayFabId?.toUpperCase() !== entity.Id.toUpperCase()) {
+        throw badGateway("PlayFab returned a different account");
+    }
+    const dates = [
+        ["AccountInfo.Created", account.Created],
+        ["AccountInfo.TitleInfo.Created", account.TitleInfo?.Created],
+        ["AccountInfo.TitleInfo.FirstLogin", account.TitleInfo?.FirstLogin]
+    ];
+    for (const [source, value] of dates) {
+        if (typeof value !== "string") continue;
+        const date = new Date(value);
+        if (date.getUTCFullYear() >= 1970 && date <= now) return {date, source};
+    }
+    throw badGateway("Missing or invalid PlayFab account creation date");
+}
+
+async function readTransactionPage(entityData, options, signal) {
+    try {
+        return await getPlayFabTransactions(entityData, options, signal);
+    } catch (err) {
+        if (err.status !== 429) throw err;
+        const seconds = err.details?.retryAfter;
+        if (seconds > 300) throw err;
+        await delay((seconds > 0 ? seconds : 300) * 1000 + 1000, undefined, {signal});
+        return getPlayFabTransactions(entityData, options, signal);
+    }
+}
+
+export async function getPlayFabTransactionHistory(entityData, sessionTicket, collectionId = "default", signal) {
+    const entity = playerEntity(entityData);
+    const {AccountInfo} = await getPlayFabAccountInfo(sessionTicket);
+    const cutoff = new Date();
+    const {date, source} = historyStart(AccountInfo, entity, cutoff);
+    const transactions = [];
+    const ids = new Set();
+    const windows = [];
+    let pagesFetched = 0;
+    let duplicatesRemoved = 0;
+    let count = 250;
+    let start = date;
+    do {
+        const end = new Date(Math.min(sixMonthsLater(start), cutoff));
+        const since = start.toISOString();
+        const until = end.toISOString();
+        const cursors = new Set();
+        const before = transactions.length;
+        const firstPage = pagesFetched;
+        let continuationToken;
+        do {
+            signal?.throwIfAborted();
+            const options = {collectionId, since, until, continuationToken, count};
+            let page;
+            try {
+                page = await readTransactionPage(entityData, options, signal);
+            } catch (err) {
+                if (err.status !== 400 || pagesFetched || count !== 250) throw err;
+                count = 50;
+                page = await readTransactionPage(entityData, {...options, count}, signal);
+            }
+            pagesFetched++;
+            for (const transaction of page.transactions) {
+                const id = transaction.TransactionId;
+                if (typeof id !== "string" || !id.trim()) throw badGateway("Missing PlayFab transaction ID");
+                if (ids.has(id)) {
+                    duplicatesRemoved++;
+                    continue;
+                }
+                ids.add(id);
+                transactions.push(transaction);
+            }
+            continuationToken = page.continuationToken;
+            if (continuationToken) {
+                if (cursors.has(continuationToken)) throw badGateway("Repeated PlayFab transaction cursor");
+                cursors.add(continuationToken);
+            }
+        } while (continuationToken);
+        windows.push({since, until, uniqueCount: transactions.length - before, pagesFetched: pagesFetched - firstPage});
+        start = end;
+    } while (start < cutoff);
+
+    return {
+        entity, collectionId, transactions, pageCount: transactions.length, continuationToken: null,
+        totalCount: transactions.length, pagesFetched, duplicatesRemoved, windows,
+        since: date.toISOString(), until: cutoff.toISOString(), startSource: source
+    };
 }
 
 export async function getPlayFabInventory(entityData, {collectionId = "default", count = 50, continuationToken} = {}, titleId = env.PLAYFAB_TITLE_ID) {

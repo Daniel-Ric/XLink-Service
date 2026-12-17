@@ -8,6 +8,33 @@ function record(properties) {
 
 const entity = record({Type: text, Id: text});
 const entityType = {...text, enum: ["master_player_account", "title_player_account"], default: "master_player_account"};
+const transactionPage = {
+    entity, collectionId: text, transactions: records,
+    pageCount: {type: "integer", minimum: 0, description: "Length of the returned transactions array in either mode."},
+    continuationToken: {...optionalText, description: "Token for the next page. Null after a scan or on the last page."}
+};
+const transactionCount = {
+    type: "integer", minimum: 0,
+    description: "Unique transaction IDs visible to this entity and collection across all windows. PlayFab may omit older events."
+};
+const dateTime = {...text, format: "date-time"};
+const pagesFetched = {type: "integer", minimum: 1};
+const transactionHistory = record({
+    ...transactionPage,
+    totalCount: transactionCount,
+    since: dateTime, until: dateTime,
+    startSource: {
+        ...text, enum: ["AccountInfo.Created", "AccountInfo.TitleInfo.Created", "AccountInfo.TitleInfo.FirstLogin"],
+        description: "First valid date in the listed order. Title dates can be later than account creation."
+    },
+    pagesFetched, duplicatesRemoved: {type: "integer", minimum: 0},
+    windows: {
+        type: "array", minItems: 1, items: record({
+            since: dateTime, until: dateTime, pagesFetched,
+            uniqueCount: {type: "integer", minimum: 0, description: "Transaction IDs first encountered in this window."}
+        })
+    }
+});
 
 const flag = {type: "boolean", default: false};
 export const profileOverviewRequest = {
@@ -31,7 +58,39 @@ function responses(description, schema) {
     };
 }
 
-export const profileActivityPaths = {};
+function playFabRequest(fields = {}, constraints = {}) {
+    const schema = {type: "object", required: ["sessionTicket"], properties: {sessionTicket, ...fields}, additionalProperties: false, ...constraints};
+    return {required: true, content: {"application/json": {schema}}};
+}
+
+export const profileActivityPaths = {
+    "/inventory/playfab/transactions": {
+        post: {
+            summary: "Read all available PlayFab inventory transactions or one page", tags: ["Inventory"], security: [{BearerAuth: []}],
+            description: "By default xLink scans six-month windows from account creation to a fixed cutoff and deduplicates TransactionId across pages and windows. Use all=false or supply count, since or continuationToken for a single page.",
+            requestBody: playFabRequest({
+                entityType, collectionId: {...text, default: "default"},
+                all: {type: "boolean", description: "True for an automatic scan. Incompatible with count, since, until and continuationToken. False requests a single page."},
+                count: {type: "integer", minimum: 1, maximum: 50, description: "Page size, defaults to 50 in single-page mode."},
+                since: {...dateTime, description: "Inclusive ISO 8601 start time with time zone."},
+                until: {...dateTime, description: "Inclusive end time with time zone. Requires since and a window of at most six months."},
+                continuationToken: {...text, maxLength: 65536, description: "Token from the previous page. Keep entityType, collectionId, count and the window unchanged."}
+            }, {
+                example: {sessionTicket: "<PLAYFAB_SESSION_TICKET>", all: true},
+                allOf: [
+                    {not: {required: ["until"], not: {required: ["since"]}}},
+                    {not: {
+                        required: ["all"], properties: {all: {type: "boolean", enum: [true]}},
+                        anyOf: ["count", "since", "until", "continuationToken"].map(key => ({required: [key]}))
+                    }}
+                ]
+            }),
+            responses: responses("An automatic scan includes totalCount and window metadata. A single page includes only the common fields and defaults to the last six months.", {
+                ...transactionHistory, required: Object.keys(transactionPage)
+            })
+        }
+    },
+};
 
 export function applyInventoryContracts(spec) {
     for (const path of ["/inventory/playfab", "/inventory/playfab/test"]) {

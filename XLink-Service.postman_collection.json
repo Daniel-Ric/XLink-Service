@@ -970,6 +970,24 @@
           }
         },
         {
+          "name": "POST /inventory/playfab/transactions",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionTicket\": \"{{sessionTicket}}\",\n  \"entityType\": \"master_player_account\",\n  \"collectionId\": \"default\",\n  \"all\": true\n}"
+            },
+            "url": "{{baseUrl}}/inventory/playfab/transactions",
+            "description": "This request reads all available transactions in six-month windows. startSource identifies the first usable timestamp among AccountInfo.Created, AccountInfo.TitleInfo.Created and AccountInfo.TitleInfo.FirstLogin. totalCount counts unique TransactionId values. PlayFab may omit older events. Omit all and the paging fields for the same scan. Use all=false or supply count (1–50), since or continuationToken for one page. An optional until requires since and a range of at most six months. Never combine all=true with those fields. Preserve the entity, collection, page size and time window when following a cursor."
+          }
+        },
+        {
           "name": "GET /inventory/minecraft (Entitlements)",
           "request": {
             "method": "GET",

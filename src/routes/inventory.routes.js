@@ -1,8 +1,11 @@
 import express from "express";
 import Joi from "joi";
 import {jwtMiddleware} from "../utils/jwt.js";
-import {asyncHandler} from "../utils/async.js";
-import {getEntityToken, getInventoryEntity, getPlayFabInventory, loginWithXbox} from "../services/playfab.service.js";
+import {asyncHandler, responseSignal} from "../utils/async.js";
+import {
+    getEntityToken, getInventoryEntity, getPlayFabInventory, getPlayFabTransactionHistory, getPlayFabTransactions,
+    loginWithXbox, sixMonthsLater
+} from "../services/playfab.service.js";
 import {extractReceiptEntitlements, getMCBalances, getMCCapesPage, getMCInventory} from "../services/minecraft.service.js";
 import {badRequest} from "../utils/httpError.js";
 import {assertTokenBinding} from "../utils/tokenBinding.js";
@@ -384,6 +387,44 @@ router.get("/minecraft/search", jwtMiddleware, asyncHandler(async (req, res) => 
     }
 
     res.json({total: filtered.length, items: filtered.slice(0, limit)});
+}));
+
+const timestamp = Joi.string().isoDate().strict().custom((value, helpers) => {
+    const date = value.slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}T.+(?:Z|[+-]\d{2}:?\d{2})$/i.test(value) ||
+        !Number.isFinite(Date.parse(value)) || !new Date(date).toISOString().startsWith(date)) {
+        return helpers.error("string.isoDate");
+    }
+    return value;
+});
+
+router.post("/playfab/transactions", jwtMiddleware, asyncHandler(async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const schema = Joi.object({
+        sessionTicket: Joi.string().trim().strict().required(),
+        collectionId: Joi.string().trim().default("default"),
+        all: Joi.boolean(),
+        count: Joi.number().integer().min(1).max(50),
+        continuationToken: Joi.string().max(65536).optional(),
+        entityType: Joi.string().valid("title_player_account", "master_player_account").default("master_player_account"),
+        since: timestamp,
+        until: timestamp
+    }).with("until", "since").required();
+    const {value, error} = schema.validate(req.body);
+    if (error) throw badRequest(error.message);
+    const pageRequested = Boolean(value.count || value.since || value.continuationToken);
+    if (value.all && pageRequested) throw badRequest("all cannot be combined with count, since, until or continuationToken");
+    if (value.until) {
+        const start = new Date(value.since);
+        const end = new Date(value.until);
+        if (end < start || end > sixMonthsLater(start)) throw badRequest("Transaction window must be ordered and at most six months");
+    }
+    const entityData = await getInventoryEntity(value.sessionTicket, req.user.playFabId, value);
+    const signal = responseSignal(res);
+    const history = (value.all ?? !pageRequested)
+        ? await getPlayFabTransactionHistory(entityData, value.sessionTicket, value.collectionId, signal)
+        : await getPlayFabTransactions(entityData, value, signal);
+    res.json(history);
 }));
 
 export default router;

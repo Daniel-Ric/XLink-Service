@@ -358,6 +358,7 @@ curl -X POST http://localhost:3000/debug/decode-token   -H "Authorization: Beare
 | Method | Endpoint                           | Description                                           | Headers      |
 |-------:|------------------------------------|-------------------------------------------------------|--------------|
 | POST   | `/inventory/playfab`               | PlayFab inventory via SessionTicket/EntityToken       | —            |
+| POST   | `/inventory/playfab/transactions`  | PlayFab transaction history for one collection       | —            |
 | POST   | `/inventory/playfab/test`          | PlayFab inventory test via XSTS (title id e9d1)       | —            |
 | GET    | `/inventory/minecraft`             | Minecraft entitlements (optional `includeReceipt`)    | `x-mc-token` |
 | GET    | `/inventory/minecraft/balances`    | Minecraft Marketplace currency balances               | `x-mc-token` |
@@ -371,6 +372,36 @@ curl -X POST http://localhost:3000/debug/decode-token   -H "Authorization: Beare
 | POST   | `/messaging/inbox/event`           | Mark seen/delete message events                       | `x-mc-token` |
 | POST   | `/minecraft/token`                 | Issue Minecraft token and matching JWT from SessionTicket | —            |
 | POST   | `/minecraft/token/refresh`         | Rotate SessionTicket + Minecraft token + bound API JWT | —            |
+
+**Transaction history** · Send a bearer JWT and the matching `sessionTicket` to `POST /inventory/playfab/transactions`. This request reads all available transactions for the signed-in master account in the `default` collection.
+
+```json
+{"sessionTicket":"<PLAYFAB_SESSION_TICKET>"}
+```
+
+xLink reads the creation date from [PlayFab GetAccountInfo](https://learn.microsoft.com/en-us/rest/api/playfab/client/account-management/get-account-info?view=playfab-rest). It uses the first valid timestamp in this order — `AccountInfo.Created`, `AccountInfo.TitleInfo.Created`, then `AccountInfo.TitleInfo.FirstLogin`. The latter two dates can be later than account creation. The response identifies the chosen field in `startSource` and the scanned range in `since` and `until`.
+
+xLink fixes the end time at the start of the scan, reads every page in each [six-month window](https://learn.microsoft.com/en-us/xbox/playfab/economy-monetization/economy-v2/inventory/transaction-history) and counts each `TransactionId` once. Adjacent windows share an inclusive boundary. Each entry in `windows` reports `since`, `until`, `pagesFetched` and `uniqueCount` for newly encountered IDs. Their counts add up to `totalCount`. The response also reports the overall `pagesFetched` and `duplicatesRemoved`, with `continuationToken` set to `null`.
+
+`totalCount` includes purchases, redemptions and inventory updates visible to the selected entity and collection. PlayFab can omit older events, so the count may fall short of the lifetime total.
+
+**Choosing a mode** · Omit all paging and date fields for an automatic scan or explicitly set `all` to `true`. For one page, set `all` to `false` or supply `count`, `since` or `continuationToken`. Combining `all: true` with `count`, `since`, `until` or `continuationToken` returns HTTP 400.
+
+| Field | Meaning |
+|---|---|
+| `entityType` | `master_player_account` (default) or `title_player_account`, which can have a separate, empty history |
+| `collectionId` | Inventory collection, defaults to `"default"` |
+| `all` | `true` for an automatic scan or `false` for one page |
+| `count` | Single-page size from 1 to 50, defaults to 50 in single-page mode |
+| `since` | Inclusive start time in ISO 8601 format with a time zone, e.g. `2025-01-01T00:00:00Z` |
+| `until` | Inclusive end time with a time zone. Requires `since` and a window of at most six months. |
+| `continuationToken` | Token from the previous page. Omit for the first page. |
+
+```json
+{"sessionTicket":"<PLAYFAB_SESSION_TICKET>","since":"2025-01-01T00:00:00Z","until":"2025-06-30T23:59:59.999Z","count":50}
+```
+
+In single-page mode, [PlayFab Inventory/GetTransactionHistory](https://learn.microsoft.com/en-us/rest/api/playfab/economy/inventory/get-transaction-history?view=playfab-rest) defaults to the past six months. Keep the entity, collection, page size and time window unchanged when following a `continuationToken`. Stop when it is `null`. Both modes return `entity`, `collectionId`, `transactions`, `pageCount` and `continuationToken`. In either mode, `pageCount` equals the length of the returned `transactions` array. The scan metadata and `totalCount` appear only in automatic mode.
 
 ### PlayFab
 | Method | Endpoint                    | Description                                      |
