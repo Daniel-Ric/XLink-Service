@@ -2,7 +2,7 @@ import express from "express";
 import Joi from "joi";
 import {jwtMiddleware} from "../utils/jwt.js";
 import {asyncHandler} from "../utils/async.js";
-import {getProfileSettings, getTitleHub, getXboxStats} from "../services/xbox.service.js";
+import {aggregateXboxStats, getProfileSettings, getTitleHub, getXboxStats} from "../services/xbox.service.js";
 import {getInventoryEntity, getPlayFabInventory} from "../services/playfab.service.js";
 import {getMCInventory, getMCToken, getTopCreators} from "../services/minecraft.service.js";
 import {badGateway, badRequest} from "../utils/httpError.js";
@@ -161,16 +161,7 @@ router.post("/overview", jwtMiddleware, asyncHandler(async (req, res) => {
     const profile = await getProfileSettings(xuid, xboxliveToken, "GameDisplayPicRaw,Gamerscore,Gamertag");
 
     const statsRaw = await getXboxStats(xuid, xboxliveToken);
-    const aggregated = {MinutesPlayed: 0, BlockBrokenTotal: 0, "MobKilled.IsMonster.1": 0, DistanceTravelled: 0};
-    const user = statsRaw?.users?.[0];
-    if (user?.scids) {
-        for (const scid of user.scids) {
-            for (const stat of (scid.stats || [])) {
-                const v = parseFloat(stat.value);
-                if (!Number.isNaN(v)) aggregated[stat.statname] = (aggregated[stat.statname] || 0) + v;
-            }
-        }
-    }
+    const aggregated = aggregateXboxStats(statsRaw);
 
     let playfab = null;
     let entityData;

@@ -196,6 +196,7 @@ export async function getTitleHub(xuid, xboxliveToken, {
 }
 
 export async function getXboxStats(xuid, xboxliveToken) {
+    if (!isXuid(xuid)) throw badRequest("Invalid XUID");
     const url = "https://userstats.xboxlive.com/batch?operation=read";
     const body = {
         requestedusers: [xuid], requestedscids: [{
@@ -235,10 +236,25 @@ export async function getXboxStats(xuid, xboxliveToken) {
                 "x-xbl-contract-version": "1"
             }
         });
+        const users = records(data?.users, "statistics");
+        if (users.length > 1) throw badGateway("Unexpected number of Xbox statistics users");
+        if (users[0]?.xuid != null) validateXboxUser(users[0].xuid, [xuid]);
         return data;
     } catch (err) {
-        throw internal("Failed to get xbox stats", err.response?.data || err.message);
+        throw xboxError(err, "Failed to get xbox stats");
     }
+}
+
+export function aggregateXboxStats(raw) {
+    const aggregated = {MinutesPlayed: 0, BlockBrokenTotal: 0, "MobKilled.IsMonster.1": 0, DistanceTravelled: 0};
+    for (const scid of records(raw.users[0]?.scids ?? [], "statistics SCIDs")) {
+        for (const stat of records(scid.stats ?? [], "statistics")) {
+            if (typeof stat.statname !== "string" || !Object.hasOwn(aggregated, stat.statname)) continue;
+            const value = typeof stat.value === "string" ? Number(stat.value) : stat.value;
+            if (Number.isFinite(value)) aggregated[stat.statname] += value;
+        }
+    }
+    return aggregated;
 }
 
 export async function resolveXuidByGamertag(gamertag, xboxliveToken) {
