@@ -4750,6 +4750,39 @@
               "raw": "{\n  \"giftId\": \"{{gift_id}}\"\n}"
             }
           }
+        },
+        {
+          "name": "POST /gifting/decline",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/gifting/decline",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"giftId\": \"{{gift_id}}\",\n  \"confirm\": false\n}"
+            },
+            "description": "Decline a pending gift. Check the gift status before retrying. Set confirm to true after reviewing the request."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.execution.skipRequest();"
+                ]
+              }
+            }
+          ]
         }
       ]
     },

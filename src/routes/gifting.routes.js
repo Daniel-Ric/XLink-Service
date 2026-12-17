@@ -7,6 +7,7 @@ import {assertTokenBinding, tokenFingerprint} from "../utils/tokenBinding.js";
 import {badRequest} from "../utils/httpError.js";
 import {
     acceptGift,
+    declineGift,
     getGiftBalance,
     getGiftEligibility,
     getGiftOffer,
@@ -24,6 +25,7 @@ const gamertag = Joi.string().trim().max(64);
 const entityToken = Joi.string().max(16384).required();
 const recipient = Joi.object({offerId, gamertag, targetId}).xor("gamertag", "targetId");
 const purchase = recipient.keys({entityToken});
+const confirm = Joi.boolean().valid(true).strict().required();
 
 router.use(jwtMiddleware);
 
@@ -64,7 +66,7 @@ router.post("/prepare", giftingHandler(prepareGift, purchase, true));
 router.post("/send", giftingHandler(sendGift, purchase.keys({
     quoteId: uuid,
     amount: Joi.number().integer().positive().strict().required(),
-    confirm: Joi.boolean().valid(true).strict().required()
+    confirm
 }), true));
 
 router.post("/inbox", giftingHandler(refreshGiftInbox, {
@@ -73,5 +75,6 @@ router.post("/inbox", giftingHandler(refreshGiftInbox, {
 }));
 router.get("/status", giftingHandler(getGiftStatus, {giftId: uuid}));
 router.post("/accept", giftingHandler(acceptGift, {giftId: uuid}));
+router.post("/decline", giftingHandler(declineGift, {giftId: uuid, confirm}));
 
 export default router;

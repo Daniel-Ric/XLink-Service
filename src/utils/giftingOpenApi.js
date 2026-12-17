@@ -5,11 +5,12 @@ const entityToken = {type: "string", writeOnly: true, description: "PlayFab enti
 const gamertag = {type: "string", minLength: 1, maxLength: 64, example: "Silver Howie"};
 const entityHeader = {in: "header", name: "x-entity-token", schema: {type: "string"}, required: true};
 const purchase = {offerId, gamertag, targetId, entityToken};
+const confirm = {type: "boolean", enum: [true]};
 const confirmation = {
     ...purchase,
     quoteId: uuid,
     amount: {type: "integer", minimum: 1, description: "Exact quoted Minecoin price"},
-    confirm: {type: "boolean", enum: [true]}
+    confirm
 };
 
 function operation(method, summary, fields, sender, description, optional = false) {
@@ -64,6 +65,13 @@ inbox.post.responses[200].content = {"application/json": {schema: {
     }
 }}};
 
+const decline = operation("post", "Decline a received gift", {giftId: uuid, confirm}, false, "Gift decline result");
+decline.post.responses[200].content = {"application/json": {schema: {
+    type: "object",
+    required: ["declined"],
+    properties: {declined: {type: "boolean"}}
+}}};
+
 export const giftingPaths = {
     "/lookup/player-id": {
         get: {
@@ -86,5 +94,6 @@ export const giftingPaths = {
         "Transaction IDs and gift status. Only the recipient can retrieve the giftId."),
     "/gifting/inbox": inbox,
     "/gifting/status": operation("get", "Read received gift status", {giftId: uuid}, false, "Current gift status"),
-    "/gifting/accept": operation("post", "Accept a received gift", {giftId: uuid}, false, "Acceptance and itemsAccepted count")
+    "/gifting/accept": operation("post", "Accept a received gift", {giftId: uuid}, false, "Acceptance and itemsAccepted count"),
+    "/gifting/decline": decline
 };

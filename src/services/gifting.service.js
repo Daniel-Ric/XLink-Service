@@ -231,3 +231,9 @@ export async function acceptGift(tokens, {giftId}) {
     if (typeof result.accepted !== "boolean") throw badGateway("Invalid gift acceptance result. Check gift status");
     return result;
 }
+
+export async function declineGift(tokens, {giftId}) {
+    const result = await entitlements(tokens, "gift/decline", {giftId});
+    if (typeof result.declined !== "boolean") throw badGateway("Invalid gift decline result. Check gift status");
+    return result;
+}

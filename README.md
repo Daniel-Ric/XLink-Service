@@ -533,11 +533,12 @@ Sign in again after upgrading to obtain the new token bindings. All routes need 
 | POST | /gifting/inbox | Optional sessionId and continuationToken |
 | GET | /gifting/status | giftId |
 | POST | /gifting/accept | giftId |
+| POST | /gifting/decline | giftId and confirm set to true |
 
 1. Use the catalog ItemId as `offerId` and supply the recipient's `gamertag` (for example `Silver Howie`) or a 16-character uppercase hexadecimal `targetId`. For GET requests with a gamertag, URL-encode the name and pass the PlayFab entity token in the `x-entity-token` header. Prepare returns both eligibility results, quota, balance, offer and rejection reasons. Only eligible requests receive a quote.
 2. For gamertag purchases, `/gifting/send` refreshes the name mapping and checks both the XUID and player ID against the quote. Show the recipient and `offer.price` to the sender. After confirmation, send the same fields with that exact amount and the single-use quote ID within 60 seconds. Quotes are session-bound and held in a bounded process-local cache. Use sticky routing across replicas. A restart or eviction requires a new quote.
 3. Send rechecks the conditions and consumes the quote even if the upstream request fails. Save the transaction IDs. If the outcome is uncertain, check the balance and recipient inbox before attempting another purchase. Never automatically repeat a purchase.
-4. With the recipient's credentials, refresh the inbox and read the message-level `giftId`. Reuse `sessionId` and `data.continuationToken` for subsequent refreshes. Check status and accept the selected gift. The sender receives no gift ID or acceptance notification.
+4. With the recipient's credentials, refresh the inbox and read the message-level `giftId`. Reuse `sessionId` and `data.continuationToken` for subsequent refreshes. Check the gift status before accepting or declining a pending gift. The sender receives no gift ID or acceptance notification.
 
 ## ⛔ Rate Limiting
 
