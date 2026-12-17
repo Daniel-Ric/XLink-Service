@@ -338,7 +338,7 @@ curl -X POST http://localhost:3000/debug/decode-token   -H "Authorization: Beare
 | Method | Endpoint                   | Description                         | Headers       |
 |-------:|----------------------------|-------------------------------------|---------------|
 | GET    | `/presence/me`             | Presence for the authenticated user | `x-xbl-token` |
-| POST   | `/presence/batch`          | Presence for multiple XUIDs         | `x-xbl-token` |
+| POST   | `/presence/batch`          | Presence for 1–1,100 unique XUIDs         | `x-xbl-token` |
 | GET    | `/people/friends`          | Mutual friends                      | `x-xbl-token` |
 | GET    | `/people/followers`        | Followers                           | `x-xbl-token` |
 | GET    | `/people/friends/presence` | Presence for first N friends        | `x-xbl-token` |

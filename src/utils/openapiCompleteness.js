@@ -65,7 +65,18 @@ const requestContracts = {
             }
         }
     },
-    "POST /presence/title": {required: ["titleId"], properties: {titleId: {type: "string"}, state: {type: "string"}, activity: {type: "object"}}},
+    "POST /presence/title": {
+        anyOf: ["id", "titleId", "state", "placement", "activity"].map(key => ({required: [key]})),
+        not: {required: ["id", "titleId"]},
+        properties: {
+            id: {type: "integer", minimum: 1, maximum: 4294967295},
+            titleId: {type: "string", pattern: "^[1-9][0-9]{0,9}$", description: "Decimal alias for id. Supply only one."},
+            state: {type: "string", enum: ["active", "inactive", "Active", "Inactive"], default: "active"},
+            placement: {type: "string", enum: ["full", "snapped", "fill", "background"]},
+            activity: {type: "object"},
+            proofKeyJwk: {type: "object", writeOnly: true}
+        }
+    },
     "POST /rta/connect": {properties: {}},
     "POST /rta/{id}/subscribe": {required: ["resourceUri"], properties: {resourceUri: {type: "string", format: "uri", maxLength: 2048}}},
     "POST /rta/{id}/unsubscribe": {required: ["subscriptionId"], properties: {subscriptionId: {type: "integer", minimum: 0}}},
@@ -176,6 +187,8 @@ export function addMissingOpenApiOperations(spec) {
     achievements.parameters.find(p => p.name === "titleId").description = "One or more comma-separated decimal title IDs.";
     achievements.parameters.push({name: "continuationToken", in: "query", schema: {type: "string", maxLength: 65536}});
     spec.paths["/achievements/summary"].get.description = "Aggregate progress for one Xbox title across all returned pages.";
+    const presence = spec.paths["/presence/batch"].post.requestBody.content["application/json"].schema;
+    Object.assign(presence.properties.xuids, {minItems: 1, maxItems: 1100, uniqueItems: true});
     const refresh = spec.paths?.["/minecraft/token/refresh"]?.post?.requestBody?.content?.["application/json"]?.schema;
     if (refresh?.properties) {
         refresh.properties.deviceId = {type: "string", pattern: "^[A-Fa-f0-9]{32}$"};

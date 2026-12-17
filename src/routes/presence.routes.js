@@ -2,7 +2,7 @@ import express from "express";
 import Joi from "joi";
 import {jwtMiddleware} from "../utils/jwt.js";
 import {asyncHandler} from "../utils/async.js";
-import {getPresence, getPresenceBatch, removePresenceTitle, updatePresenceTitle} from "../services/xbox.service.js";
+import {getPresence, getPresenceBatch, isXuid, removePresenceTitle, updatePresenceTitle} from "../services/xbox.service.js";
 import {badRequest} from "../utils/httpError.js";
 import {readXsapiContext} from "../utils/xsapiContext.js";
 
@@ -39,19 +39,19 @@ function requireXblToken(req) {
 router.get("/me", jwtMiddleware, asyncHandler(async (req, res) => {
     const {xuid} = req.user;
     const xboxliveToken = requireXblToken(req);
-    const presence = await getPresence(xuid, xboxliveToken);
+    const presence = await getPresence(xuid, xboxliveToken, req.headers["accept-language"]);
     res.json(presence);
 }));
 
 router.get("/xuid/:xuid", jwtMiddleware, asyncHandler(async (req, res) => {
-    const presence = await getPresence(req.params.xuid, requireXblToken(req));
+    const presence = await getPresence(req.params.xuid, requireXblToken(req), req.headers["accept-language"]);
     res.json(presence);
 }));
 
 router.post("/title", jwtMiddleware, asyncHandler(async (req, res) => {
     const schema = Joi.object({
-        id: Joi.number().integer().min(1).optional(),
-        state: Joi.string().valid("active", "inactive", "Active", "Inactive").default("active"),
+        id: Joi.number().integer().min(1).max(4294967295).optional(),
+        state: Joi.string().valid("active", "inactive", "Active", "Inactive").optional(),
         placement: Joi.string().valid("full", "snapped", "fill", "background").optional(),
         activity: Joi.object({
             richPresence: Joi.object({
@@ -70,28 +70,14 @@ router.post("/title", jwtMiddleware, asyncHandler(async (req, res) => {
         userToken: Joi.object().optional(),
         authorizationToken: Joi.alternatives().try(Joi.object(), Joi.string()).optional(),
         xstsTokens: Joi.object().optional()
-    }).unknown(false);
+    }).rename("titleId", "id").or("id", "state", "placement", "activity").required();
     const {value, error} = schema.validate(req.body);
     if (error) throw badRequest(error.message);
 
-    const {proofKeyJwk, deviceToken, titleToken, userToken, authorizationToken, xstsTokens} = value;
-    const body = {...value};
-    delete body.proofKeyJwk;
-    delete body.deviceToken;
-    delete body.titleToken;
-    delete body.userToken;
-    delete body.authorizationToken;
-    delete body.xstsTokens;
-
-    const result = await updatePresenceTitle(req.user.xuid, requireXblToken(req), body, {
-        ...readXsapiContext(req),
-        proofKeyJwk,
-        deviceToken,
-        titleToken,
-        userToken,
-        authorizationToken,
-        xstsTokens
-    });
+    const {id, state = "active", placement, activity} = value;
+    const result = await updatePresenceTitle(req.user.xuid, requireXblToken(req), {
+        id, state, placement, activity
+    }, readXsapiContext(req));
     res.json(result);
 }));
 
@@ -138,14 +124,15 @@ router.delete("/title", jwtMiddleware, asyncHandler(async (req, res) => {
  */
 router.post("/batch", jwtMiddleware, asyncHandler(async (req, res) => {
     const schema = Joi.object({
-        xuids: Joi.array().items(Joi.string().pattern(/^\d+$/).max(20)).min(1).max(1100).unique().required(),
+        xuids: Joi.array().items(Joi.string().max(20)).min(1).max(1100).unique().required(),
         level: Joi.string().valid("user", "device", "title", "all").default("all"),
         onlineOnly: Joi.boolean().default(false),
-        locale: Joi.string().optional()
-    });
+        locale: Joi.string().pattern(/^[\x20-\x7e]+$/).optional()
+    }).required();
     const {value, error} = schema.validate(req.body);
     if (error) throw badRequest(error.message);
 
+    if (!value.xuids.every(isXuid)) throw badRequest("Invalid XUID list");
     const data = await getPresenceBatch(value.xuids, requireXblToken(req), {
         level: value.level,
         onlineOnly: value.onlineOnly,

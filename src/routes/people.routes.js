@@ -281,24 +281,29 @@ router.get("/friends/presence", jwtMiddleware, asyncHandler(async (req, res) => 
         .filter(p => p?.isFollowingCaller === true && p?.isFollowedByCaller === true)
         .slice(0, limit);
 
-    const xuids = friends.map(f => f.xuid).filter(Boolean);
+    const xuids = friends.map(f => String(f.xuid));
+    const known = new Map(friends.filter(f => f.gamertag).map(f => [String(f.xuid), f.gamertag]));
+    const missing = xuids.filter(id => !known.has(id));
+    const [presenceRaw, gtMap] = xuids.length ? await Promise.all([
+        getPresenceBatch(xuids, xboxliveToken, {level: "all", locale}),
+        getGamertagsBatch(missing, xboxliveToken, locale).catch(err => {
+            if (err.status === 403 || err.status === 404 || err.status === 502) return {};
+            throw err;
+        })
+    ]) : [[], {}];
 
-    const [presenceRaw, gtMap] = xuids.length ? await Promise.all([getPresenceBatch(xuids, xboxliveToken, {
-        level: "all",
-        locale
-    }), getGamertagsBatch(xuids, xboxliveToken, locale)]) : [{people: []}, {}];
-
-    const presenceArray = Array.isArray(presenceRaw) ? presenceRaw : Array.isArray(presenceRaw.people) ? presenceRaw.people : [];
+    const presenceArray = Array.isArray(presenceRaw) ? presenceRaw : presenceRaw.people ?? presenceRaw.People ?? [presenceRaw];
 
     const presence = presenceArray.map(p => {
         const ls = p?.lastSeen || null;
         const titleIdNum = ls?.titleId != null ? Number(ls.titleId) : null;
-        const titleName = (ls?.titleName || "").trim();
+        const titleName = typeof ls?.titleName === "string" ? ls.titleName.trim() : "";
 
         const isPseudoOnline = !!ls && (titleName.toLowerCase() === "online" || (titleIdNum != null && SHELL_TITLE_IDS.has(titleIdNum)));
 
         return {
-            ...p, gamertag: gtMap[p.xuid] ?? null, lastSeen: isPseudoOnline ? undefined : ls, isPseudoOnline
+            ...p, gamertag: known.get(String(p.xuid)) ?? gtMap[p.xuid] ?? null,
+            lastSeen: isPseudoOnline ? undefined : ls, isPseudoOnline
         };
     });
 
