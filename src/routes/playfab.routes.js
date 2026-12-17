@@ -92,6 +92,7 @@ router.post("/account", jwtMiddleware, asyncHandler(async (req, res) => {
  *           Player profile data as returned by **Client/GetPlayerProfile**.
  */
 router.post("/profile", jwtMiddleware, asyncHandler(async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
     const schema = Joi.object({
         sessionTicket: Joi.string().required(), playFabId: Joi.string().optional()
     });

@@ -102,7 +102,7 @@ app.use((req, res, next) => {
 
     res.on("finish", () => {
         const originalPath = String(req.originalUrl || "").split("?")[0];
-        const url = originalPath === "/auth/browser/callback" ? originalPath : req.url || "/";
+        const url = originalPath || "/";
         if (mutePaths.some(p => url === p || url.startsWith(p + "/"))) return;
         const ms = Number((process.hrtime.bigint() - start) / 1000000n);
 

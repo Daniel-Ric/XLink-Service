@@ -1,7 +1,7 @@
 import {HttpError} from "../utils/httpError.js";
 
 export function notFoundHandler(req, res, next) {
-    next(new HttpError(404, `Route ${req.method} ${req.originalUrl} not found`, undefined, "HTTP_404"));
+    next(new HttpError(404, `Route ${req.method} ${req.path} not found`, undefined, "HTTP_404"));
 }
 
 export function errorHandler(err, req, res, next) {

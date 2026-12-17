@@ -49,6 +49,7 @@ export function jwtMiddleware(req, res, next) {
     } catch (error) {
         return next(error);
     }
+    res.setHeader("Cache-Control", "no-store");
     req.user = decoded;
     next();
 }
