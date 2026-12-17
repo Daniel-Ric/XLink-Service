@@ -44,7 +44,7 @@ function preventTokenCaching(res) {
  */
 router.post("/token", jwtMiddleware, asyncHandler(async (req, res) => {
     const schema = Joi.object({sessionTicket: Joi.string().required()});
-    const {value, error} = schema.validate(req.body);
+    const {value, error} = schema.validate(req.body ?? {});
     if (error) throw badRequest(error.message);
     const mcToken = await getMCToken(value.sessionTicket);
     preventTokenCaching(res);
@@ -107,7 +107,7 @@ router.post("/token/refresh", jwtMiddleware, asyncHandler(async (req, res) => {
         ageRange: Joi.string().valid("Unknown", "Child", "Teen", "Adult")
     });
 
-    const {value, error} = schema.validate(req.body);
+    const {value, error} = schema.validate(req.body ?? {});
     if (error) throw badRequest(error.message);
 
     const {SessionTicket, PlayFabId} = (await loginWithXbox(value.playfabToken)) || {};

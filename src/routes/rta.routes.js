@@ -46,7 +46,7 @@ router.post("/:id/subscribe", jwtMiddleware, asyncHandler(async (req, res) => {
     const schema = Joi.object({
         resourceUri: Joi.string().uri({scheme: ["https"]}).max(2048).required()
     });
-    const {value, error} = schema.validate(req.body);
+    const {value, error} = schema.validate(req.body ?? {});
     if (error) throw badRequest(error.message);
     const subscription = await getRtaConnection(req.params.id, req.user.xuid).subscribe(value.resourceUri);
     res.status(201).json({subscription});
@@ -56,7 +56,7 @@ router.post("/:id/unsubscribe", jwtMiddleware, asyncHandler(async (req, res) => 
     const schema = Joi.object({
         subscriptionId: Joi.number().integer().min(0).required()
     });
-    const {value, error} = schema.validate(req.body);
+    const {value, error} = schema.validate(req.body ?? {});
     if (error) throw badRequest(error.message);
     const result = await getRtaConnection(req.params.id, req.user.xuid).unsubscribe(value.subscriptionId);
     res.json(result);

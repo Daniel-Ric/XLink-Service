@@ -131,10 +131,11 @@ router.post("/overview", jwtMiddleware, asyncHandler(async (req, res) => {
         includeReceipt: Joi.boolean().default(false)
     });
 
-    const rawBody = req.body || {};
+    if (Array.isArray(req.body)) throw badRequest("Expected a JSON object");
+    const {IncludeReceipt, ...rawBody} = req.body || {};
     const normalizedBody = {
         ...rawBody,
-        includeReceipt: typeof rawBody.includeReceipt !== "undefined" ? rawBody.includeReceipt : rawBody.IncludeReceipt
+        includeReceipt: typeof rawBody.includeReceipt !== "undefined" ? rawBody.includeReceipt : IncludeReceipt
     };
 
     const {value, error} = bodySchema.validate(normalizedBody);

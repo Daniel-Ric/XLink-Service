@@ -117,7 +117,7 @@ router.get("/device", authLimiter, asyncHandler(async (_req, res) => {
  */
 router.post("/callback", authLimiter, asyncHandler(async (req, res) => {
     const schema = Joi.object({device_code: Joi.string().required()});
-    const {value, error} = schema.validate(req.body);
+    const {value, error} = schema.validate(req.body ?? {});
     if (error) throw badRequest(error.message);
 
     const tokenData = await getTokenFromDeviceCode(env.CLIENT_ID, value.device_code);
@@ -186,7 +186,7 @@ router.post("/refresh", authLimiter, asyncHandler(async (req, res) => {
         msRefreshToken: Joi.string().required(),
         microsoftAuthFlow: Joi.string().valid("browser", "device").default("browser")
     });
-    const {value, error} = schema.validate(req.body);
+    const {value, error} = schema.validate(req.body ?? {});
     if (error) throw badRequest(error.message);
 
     const clientSecret = getRefreshClientSecretForFlow(value.microsoftAuthFlow);
@@ -287,7 +287,7 @@ router.post("/browser/token", authLimiter, asyncHandler(async (req, res) => {
         code: Joi.string().required(),
         source: browserSourceSchema.default("direct")
     });
-    const {value, error} = schema.validate(req.body);
+    const {value, error} = schema.validate(req.body ?? {});
     if (error) throw badRequest(error.message);
     res.json(oauthSessionStore.consumeResult(value.code, value.source));
 }));
@@ -297,7 +297,7 @@ router.post("/browser/session/token", authLimiter, asyncHandler(async (req, res)
         sessionId: Joi.string().required(),
         pollToken: Joi.string().required()
     });
-    const {value, error} = schema.validate(req.body);
+    const {value, error} = schema.validate(req.body ?? {});
     if (error) throw badRequest(error.message);
     const result = oauthSessionStore.consumeHandoff(value.sessionId, value.pollToken, "client");
     if (result.status === "pending") return res.status(202).json(result);

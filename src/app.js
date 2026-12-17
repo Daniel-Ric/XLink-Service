@@ -148,6 +148,10 @@ app.use(cors(corsOptions));
 
 app.use(helmet({contentSecurityPolicy: false, crossOriginResourcePolicy: {policy: "cross-origin"}}));
 app.use(express.json({limit: "1mb"}));
+app.use((req, _res, next) => {
+    if (req.body === undefined && ["POST", "PUT", "PATCH"].includes(req.method)) req.body = {};
+    next();
+});
 app.use(compression());
 app.use(rateLimit({windowMs: 60000, max: 600, standardHeaders: true, legacyHeaders: false}));
 

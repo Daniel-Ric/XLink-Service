@@ -54,7 +54,7 @@ router.post("/playfab", jwtMiddleware, asyncHandler(async (req, res) => {
         collectionId: Joi.string().default("default"),
         count: Joi.number().integer().min(1).max(200).default(50)
     });
-    const {value, error} = schema.validate(req.body);
+    const {value, error} = schema.validate(req.body ?? {});
     if (error) throw badRequest(error.message);
 
     const entityData = value.playFabId ? await getEntityToken(value.sessionTicket, {
@@ -118,7 +118,7 @@ router.post("/playfab/test", jwtMiddleware, asyncHandler(async (req, res) => {
         collectionId: Joi.string().default("default"),
         count: Joi.number().integer().min(1).max(200).default(50)
     });
-    const {value, error} = schema.validate(req.body);
+    const {value, error} = schema.validate(req.body ?? {});
     if (error) throw badRequest(error.message);
 
     const loginData = await loginWithXbox(value.playfabToken, PLAYFAB_TEST_TITLE_ID);

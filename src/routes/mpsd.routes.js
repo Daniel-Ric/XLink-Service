@@ -56,7 +56,7 @@ router.post("/activities", jwtMiddleware, asyncHandler(async (req, res) => {
         authorizationToken: Joi.alternatives().try(Joi.object(), Joi.string()).optional(),
         xstsTokens: Joi.object().optional()
     });
-    const {value, error} = schema.validate(req.body);
+    const {value, error} = schema.validate(req.body ?? {});
     if (error) throw badRequest(error.message);
     const result = await queryActivities(value, requireAuthContext(req));
     res.json({activities: result.activities, raw: result.data, nsal: result.nsal});
@@ -83,7 +83,7 @@ router.post("/sessions", jwtMiddleware, asyncHandler(async (req, res) => {
         authorizationToken: Joi.alternatives().try(Joi.object(), Joi.string()).optional(),
         xstsTokens: Joi.object().optional()
     });
-    const {value, error} = schema.validate(req.body);
+    const {value, error} = schema.validate(req.body ?? {});
     if (error) throw badRequest(error.message);
 
     const result = await publishSession({
@@ -108,7 +108,7 @@ router.post("/join", jwtMiddleware, asyncHandler(async (req, res) => {
         authorizationToken: Joi.alternatives().try(Joi.object(), Joi.string()).optional(),
         xstsTokens: Joi.object().optional()
     });
-    const {value, error} = schema.validate(req.body);
+    const {value, error} = schema.validate(req.body ?? {});
     if (error) throw badRequest(error.message);
     const result = await joinSession(value.handleId, value, requireAuthContext(req));
     res.json({ref: result.ref, session: result.data, nsal: result.nsal});
@@ -143,7 +143,7 @@ router.post("/sessions/:scid/:templateName/:name/invite", jwtMiddleware, asyncHa
         authorizationToken: Joi.alternatives().try(Joi.object(), Joi.string()).optional(),
         xstsTokens: Joi.object().optional()
     });
-    const {value, error} = schema.validate(req.body);
+    const {value, error} = schema.validate(req.body ?? {});
     if (error) throw badRequest(error.message);
     const result = await inviteToSession(refFromParams(req.params), value, requireAuthContext(req));
     res.json({invite: result.data, nsal: result.nsal});
@@ -161,7 +161,7 @@ router.patch("/sessions/:scid/:templateName/:name/properties", jwtMiddleware, as
         authorizationToken: Joi.alternatives().try(Joi.object(), Joi.string()).optional(),
         xstsTokens: Joi.object().optional()
     });
-    const {value, error} = schema.validate(req.body);
+    const {value, error} = schema.validate(req.body ?? {});
     if (error) throw badRequest(error.message);
     const result = await setSessionCustomProperties(refFromParams(req.params), value.customProperties, requireAuthContext(req));
     res.json({session: result.data, nsal: result.nsal});
@@ -179,7 +179,7 @@ router.patch("/sessions/:scid/:templateName/:name/members/:label/properties", jw
         authorizationToken: Joi.alternatives().try(Joi.object(), Joi.string()).optional(),
         xstsTokens: Joi.object().optional()
     });
-    const {value, error} = schema.validate(req.body);
+    const {value, error} = schema.validate(req.body ?? {});
     if (error) throw badRequest(error.message);
     const result = await setMemberCustomProperties(refFromParams(req.params), req.params.label, value.customProperties, requireAuthContext(req));
     res.json({session: result.data, nsal: result.nsal});
