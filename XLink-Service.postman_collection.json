@@ -269,6 +269,12 @@
       "value": "",
       "type": "string",
       "description": "Optional messaging Session-Id. Enable the corresponding header when resuming a session."
+    },
+    {
+      "key": "achievement_cursor",
+      "value": "",
+      "type": "string",
+      "description": "Optional opaque continuationToken from the preceding achievements page"
     }
   ],
   "item": [
@@ -910,10 +916,15 @@
                   "key": "titleId",
                   "value": "{{titleId}}",
                   "disabled": true
+                },
+                {
+                  "key": "continuationToken",
+                  "value": "{{achievement_cursor}}",
+                  "disabled": true
                 }
               ]
             },
-            "description": "Achievements for current user; optionally filter by titleId."
+            "description": "Read one page. When paging, preserve the same titleId selection and supply the returned continuationToken."
           }
         },
         {

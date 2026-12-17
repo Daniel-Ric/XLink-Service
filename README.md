@@ -352,8 +352,8 @@ curl -X POST http://localhost:3000/debug/decode-token   -H "Authorization: Beare
 ### Achievements & Stats
 | Method | Endpoint                 | Description                                   | Headers       |
 |-------:|--------------------------|-----------------------------------------------|---------------|
-| GET    | `/achievements/me`       | Achievements (optional `titleId`)             | `x-xbl-token` |
-| GET    | `/achievements/summary`  | Aggregated earned/total for a title           | `x-xbl-token` |
+| GET    | `/achievements/me`       | Achievement page with optional `titleId` and `continuationToken`             | `x-xbl-token` |
+| GET    | `/achievements/summary`  | Earned and total counts across pages for one title           | `x-xbl-token` |
 | GET    | `/stats/xbox/me`         | Xbox stats (Minecraft SCIDs) + aggregates     | `x-xbl-token` |
 
 ### Inventory & Minecraft

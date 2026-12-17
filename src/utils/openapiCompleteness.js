@@ -171,6 +171,11 @@ export function addMissingOpenApiOperations(spec) {
     spec.paths["/auth/device"].get.security = [];
     spec.paths["/auth/callback"].post.security = [];
     spec.paths["/auth/refresh"].post.security = [];
+    const achievements = spec.paths["/achievements/me"].get;
+    achievements.description = "Read a page of achievements. Preserve filters when requesting the next page.";
+    achievements.parameters.find(p => p.name === "titleId").description = "One or more comma-separated decimal title IDs.";
+    achievements.parameters.push({name: "continuationToken", in: "query", schema: {type: "string", maxLength: 65536}});
+    spec.paths["/achievements/summary"].get.description = "Aggregate progress for one Xbox title across all returned pages.";
     const refresh = spec.paths?.["/minecraft/token/refresh"]?.post?.requestBody?.content?.["application/json"]?.schema;
     if (refresh?.properties) {
         refresh.properties.deviceId = {type: "string", pattern: "^[A-Fa-f0-9]{32}$"};

@@ -107,15 +107,24 @@ export async function getProfileSettings(xuid, xboxliveToken, settings) {
         () => readProfile(`xuid(${xuid})`, xboxliveToken, settings, xuid), 30000);
 }
 
-export async function getAchievements(xuid, xboxliveToken, {titleId} = {}) {
+export async function getAchievements(xuid, xboxliveToken, {titleId, continuationToken} = {}) {
+    if (!isXuid(xuid)) throw badRequest("Invalid XUID");
+    const params = new URLSearchParams();
+    if (titleId) params.set("titleId", titleId);
+    if (continuationToken) params.set("continuationToken", continuationToken);
+    const url = `https://achievements.xboxlive.com/users/xuid(${xuid})/achievements`;
     try {
-        const url = titleId ? `https://achievements.xboxlive.com/users/xuid(${xuid})/achievements?titleId=${encodeURIComponent(titleId)}` : `https://achievements.xboxlive.com/users/xuid(${xuid})/achievements`;
-        const {data} = await http.get(url, {
+        const {data} = await http.get(params.size ? `${url}?${params}` : url, {
             headers: {"x-xbl-contract-version": 2, Authorization: xboxliveToken}
         });
+        records(data?.achievements ?? data?.titles, "achievements");
+        const next = data.pagingInfo?.continuationToken;
+        if ((data.pagingInfo != null && !isRecord(data.pagingInfo)) || (next != null && typeof next !== "string")) {
+            throw badGateway("Invalid Xbox achievements paging information");
+        }
         return data;
     } catch (err) {
-        throw internal("Failed to get achievements", err.response?.data || err.message);
+        throw xboxError(err, "Failed to get achievements");
     }
 }
 

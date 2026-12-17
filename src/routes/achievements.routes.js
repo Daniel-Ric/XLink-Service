@@ -2,8 +2,8 @@ import express from "express";
 import Joi from "joi";
 import {jwtMiddleware} from "../utils/jwt.js";
 import {asyncHandler} from "../utils/async.js";
-import {getAchievements} from "../services/xbox.service.js";
-import {badRequest} from "../utils/httpError.js";
+import {getAchievements, isTitleId} from "../services/xbox.service.js";
+import {badGateway, badRequest} from "../utils/httpError.js";
 
 const router = express.Router();
 
@@ -41,11 +41,15 @@ router.get("/me", jwtMiddleware, asyncHandler(async (req, res) => {
     const xboxliveToken = req.headers["x-xbl-token"];
     if (!xboxliveToken) throw badRequest("Missing x-xbl-token header");
 
-    const schema = Joi.object({titleId: Joi.string().optional()});
+    const schema = Joi.object({
+        titleId: Joi.string().optional(),
+        continuationToken: Joi.string().max(65536).optional()
+    });
     const {value, error} = schema.validate(req.query);
     if (error) throw badRequest(error.message);
 
-    const achievements = await getAchievements(xuid, xboxliveToken, {titleId: value.titleId});
+    if (value.titleId && !value.titleId.split(",").every(isTitleId)) throw badRequest("Invalid titleId");
+    const achievements = await getAchievements(xuid, xboxliveToken, value);
     res.json(achievements);
 }));
 
@@ -87,17 +91,25 @@ router.get("/summary", jwtMiddleware, asyncHandler(async (req, res) => {
     const {value, error} = schema.validate(req.query);
     if (error) throw badRequest(error.message);
 
-    const data = await getAchievements(xuid, xboxliveToken, {titleId: value.titleId});
-    const achievements = Array.isArray(data?.achievements) ? data.achievements : [];
-    const titles = Array.isArray(data?.titles) ? data.titles : [];
-    const list = achievements.length ? achievements : titles;
+    if (!isTitleId(value.titleId)) throw badRequest("Invalid titleId");
+
+    const seen = new Set();
+    let continuationToken;
     let total = 0, earned = 0;
-    for (const a of list) {
-        total++;
-        const ps = (a.progressState || a.progressstate || a.progress || "").toString();
-        const unlocked = a.unlocked === true || ps.toLowerCase() === "achieved" || ps.toLowerCase() === "completed";
-        if (unlocked) earned++;
-    }
+    do {
+        const data = await getAchievements(xuid, xboxliveToken, {titleId: value.titleId, continuationToken});
+        for (const achievement of data.achievements ?? data.titles) {
+            total++;
+            const state = achievement.progressState || achievement.progressstate ||
+                achievement.progression?.achievementState || achievement.progress;
+            if (achievement.unlocked === true || /^(achieved|completed)$/i.test(state)) earned++;
+        }
+        continuationToken = data.pagingInfo?.continuationToken;
+        if (continuationToken) {
+            if (seen.has(continuationToken) || seen.size >= 100) throw badGateway("Invalid Xbox achievements pagination");
+            seen.add(continuationToken);
+        }
+    } while (continuationToken);
     res.json({
         titleId: value.titleId, total, earned, percent: total ? Math.round((earned / total) * 100) : 0
     });
