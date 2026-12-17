@@ -16,7 +16,12 @@ const marketplaceCodes = new Set([
 
 export function createMarketplaceSession(mcToken, xuid) {
     const raw = /^MCToken ([\w-]+\.[\w-]+\.[\w-]+)$/.exec(mcToken)?.[1];
-    const claims = raw && jwt.decode(raw);
+    let claims;
+    try {
+        claims = raw && jwt.decode(raw);
+    } catch {
+        throw unauthorized("Missing, invalid or expired Minecraft token");
+    }
     if (!claims || !Number.isFinite(claims.exp) || claims.exp <= Date.now() / 1000) {
         throw unauthorized("Missing, invalid or expired Minecraft token");
     }
@@ -95,7 +100,15 @@ async function marketplaceRequest({method, url, data, headers, stage}) {
             method, url, data, maxRedirects: 0,
             headers: data ? {...headers, "Content-Type": "application/json"} : headers
         });
-        if (stage === "prepare" && response.status !== 200) throw unknownOutcome(stage);
+        const result = response.data?.result;
+        if (!result || typeof result !== "object" || Array.isArray(result) ||
+            result.error != null || result.errorMessage != null || result.success === false || response.data.success === false) {
+            if (stage === "layout") throw badGateway("Invalid Marketplace store layout");
+            throw unknownOutcome(stage);
+        }
+        if (stage === "prepare" && (response.status !== 200 ||
+            (result.tokenType == null && !Array.isArray(result.products)) ||
+            (result.products != null && !Array.isArray(result.products)))) throw unknownOutcome(stage);
         return response.data;
     } catch (error) {
         if (error instanceof HttpError) throw error;
@@ -156,6 +169,7 @@ export async function claimRedeem(session, mcToken, purchaseToken) {
 
 export async function syncRedeemReceipt(session, mcToken, purchaseInfo) {
     const {headers, customTags} = requestContext(session, mcToken);
+    customTags.CorrelationId = purchaseInfo.correlationId;
     const data = await marketplaceRequest({
         method: "put", url: transactionUrl(session, "redeem"), headers, stage: "receipt",
         data: {customTags, purchaseInfo}
