@@ -71,6 +71,12 @@
       "type": "string"
     },
     {
+      "key": "entity_token_master",
+      "value": "",
+      "type": "string",
+      "description": "PlayFab entityTokenMaster from the same xLink login."
+    },
+    {
       "key": "gift_quote_id",
       "value": "",
       "type": "string"
@@ -311,6 +317,42 @@
       "value": "",
       "type": "string",
       "description": "Optional opaque continuationToken from the preceding achievements page"
+    },
+    {
+      "key": "marketplace_item_id",
+      "value": "",
+      "type": "string",
+      "description": "Marketplace catalog item UUID for rating or item feedback."
+    },
+    {
+      "key": "marketplace_creator_id",
+      "value": "",
+      "type": "string",
+      "description": "Store creator ID in the form master_player_account!<entity ID>. Remove only CreatorPage_ from the Store page link."
+    },
+    {
+      "key": "marketplace_rating",
+      "value": "4",
+      "type": "string",
+      "description": "Whole number from 1 to 5. Review the star rating before submitting."
+    },
+    {
+      "key": "marketplace_item_feedback",
+      "value": "",
+      "type": "string",
+      "description": "Private feedback about the selected item."
+    },
+    {
+      "key": "marketplace_creator_feedback",
+      "value": "",
+      "type": "string",
+      "description": "Private feedback for the selected creator."
+    },
+    {
+      "key": "marketplace_action",
+      "value": "",
+      "type": "string",
+      "description": "One-time permission for one exact path, e.g. /marketplace/feedback. Leave empty to skip all three requests."
     }
   ],
   "item": [
@@ -484,6 +526,7 @@
                   "pm.collectionVariables.set('x_redeem_token', j.redeemToken || '');",
                   "pm.collectionVariables.set('x_mc_token', j.mcToken || '');",
                   "pm.collectionVariables.set('entity_token', j.entityToken || '');",
+                  "pm.collectionVariables.set('entity_token_master', j.entityTokenMaster || '');",
                   "pm.collectionVariables.set('sessionTicket', j.sessionTicket || '');",
                   "pm.collectionVariables.set('playFabId', j.playFabId || '');",
                   "pm.collectionVariables.set('sample_xuid', j.xuid || '');",
@@ -1580,6 +1623,7 @@
                       "    pm.collectionVariables.set('x_redeem_token', j.redeemToken || '');",
                       "    pm.collectionVariables.set('x_mc_token', j.mcToken || '');",
                       "    pm.collectionVariables.set('entity_token', j.entityToken || '');",
+                      "    pm.collectionVariables.set('entity_token_master', j.entityTokenMaster || '');",
                       "    pm.collectionVariables.set('sessionTicket', j.sessionTicket || '');",
                       "    pm.collectionVariables.set('playFabId', j.playFabId || '');",
                       "    pm.collectionVariables.set('sample_xuid', j.xuid || '');",
@@ -1927,6 +1971,7 @@
                   "    pm.collectionVariables.set('x_redeem_token', j.redeemToken || '');",
                   "    pm.collectionVariables.set('x_mc_token', j.mcToken || '');",
                   "    pm.collectionVariables.set('entity_token', j.entityToken || '');",
+                  "    pm.collectionVariables.set('entity_token_master', j.entityTokenMaster || '');",
                   "    pm.collectionVariables.set('sessionTicket', j.sessionTicket || '');",
                   "    pm.collectionVariables.set('playFabId', j.playFabId || '');",
                   "    pm.collectionVariables.set('sample_xuid', j.xuid || '');",
@@ -2039,6 +2084,7 @@
                   "    pm.collectionVariables.set('x_redeem_token', j.redeemToken || '');",
                   "    pm.collectionVariables.set('x_mc_token', j.mcToken || '');",
                   "    pm.collectionVariables.set('entity_token', j.entityToken || '');",
+                  "    pm.collectionVariables.set('entity_token_master', j.entityTokenMaster || '');",
                   "    pm.collectionVariables.set('sessionTicket', j.sessionTicket || '');",
                   "    pm.collectionVariables.set('playFabId', j.playFabId || '');",
                   "    pm.collectionVariables.set('sample_xuid', j.xuid || '');",
@@ -2104,6 +2150,7 @@
                   "    pm.collectionVariables.set('x_redeem_token', j.redeemToken || '');",
                   "    pm.collectionVariables.set('x_mc_token', j.mcToken || '');",
                   "    pm.collectionVariables.set('entity_token', j.entityToken || '');",
+                  "    pm.collectionVariables.set('entity_token_master', j.entityTokenMaster || '');",
                   "    pm.collectionVariables.set('sessionTicket', j.sessionTicket || '');",
                   "    pm.collectionVariables.set('playFabId', j.playFabId || '');",
                   "    pm.collectionVariables.set('sample_xuid', j.xuid || '');",
@@ -2168,6 +2215,7 @@
                   "    pm.collectionVariables.set('x_redeem_token', j.redeemToken || '');",
                   "    pm.collectionVariables.set('x_mc_token', j.mcToken || '');",
                   "    pm.collectionVariables.set('entity_token', j.entityToken || '');",
+                  "    pm.collectionVariables.set('entity_token_master', j.entityTokenMaster || '');",
                   "    pm.collectionVariables.set('sessionTicket', j.sessionTicket || '');",
                   "    pm.collectionVariables.set('playFabId', j.playFabId || '');",
                   "    pm.collectionVariables.set('sample_xuid', j.xuid || '');",
@@ -2349,7 +2397,7 @@
                 "refresh"
               ]
             },
-            "description": "Use the PlayFab XSTS token from the same login to refresh the JWT, PlayFab session ticket and Minecraft token together. The collection replaces credentials only after a complete response."
+            "description": "Use the PlayFab XSTS token from the same login to refresh the JWT, PlayFab session ticket and Minecraft token together. If PlayFab returns a different account from the one in the JWT, the request fails with HTTP 502. Sign in again to switch accounts. The collection replaces credentials only after a complete response."
           },
           "event": [
             {
@@ -5968,6 +6016,241 @@
                   "  pm.execution.skipRequest();",
                   "} else {",
                   "  pm.collectionVariables.set('inbox_action', '');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "21) Marketplace Ratings and Feedback",
+      "description": "Read your own ratings with the bearer JWT and entityTokenMaster from the same login. Listing ratings also needs x-mc-token. For submissions, review the target and content, set confirm to true and set marketplace_action to the exact POST path. The permission is cleared before sending. Never retry submissions automatically.",
+      "item": [
+        {
+          "name": "GET /marketplace/rating/{{marketplace_item_id}}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-entity-token-master",
+                "value": "{{entity_token_master}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/marketplace/rating/{{marketplace_item_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "marketplace",
+                "rating",
+                "{{marketplace_item_id}}"
+              ]
+            },
+            "description": "Read the current rating for one catalog item. A null rating means PlayFab returned no review."
+          }
+        },
+        {
+          "name": "GET /marketplace/ratings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-entity-token-master",
+                "value": "{{entity_token_master}}",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/marketplace/ratings?limit=25",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "marketplace",
+                "ratings"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "description": "Maximum catalog IDs to check on this page (1 to 50)."
+                },
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "description": "Enable and insert nextCursor to continue.",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Check one page of distinct purchased items. Count distinct rated item IDs across all pages. PlayFab could not find unavailableItemIds in the catalog. Retry failedItemIds individually. Wait retryAfter seconds when set, then pass nextCursor as cursor until it is null, including after empty pages."
+          }
+        },
+        {
+          "name": "POST /marketplace/rating",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"itemId\": \"{{marketplace_item_id}}\",\n  \"rating\": {{marketplace_rating}},\n  \"confirm\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/marketplace/rating",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "marketplace",
+                "rating"
+              ]
+            },
+            "description": "Submit a star rating from 1 to 5 for a Marketplace item. Set marketplace_action to /marketplace/rating for one request. Set confirm to true after reviewing the request."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get('marketplace_action') !== '/marketplace/rating') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('marketplace_action', '');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /marketplace/feedback",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"itemId\": \"{{marketplace_item_id}}\",\n  \"feedbackText\": {{marketplace_item_feedback_json}},\n  \"confirm\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/marketplace/feedback",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "marketplace",
+                "feedback"
+              ]
+            },
+            "description": "Send private feedback about a Marketplace item to its creator. Set marketplace_action to /marketplace/feedback for one request. Set confirm to true after reviewing the request."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get('marketplace_action') !== '/marketplace/feedback') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('marketplace_action', '');",
+                  "  pm.variables.set('marketplace_item_feedback_json', JSON.stringify(pm.variables.get('marketplace_item_feedback') || ''));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /marketplace/feedback/creator",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"creatorId\": \"{{marketplace_creator_id}}\",\n  \"feedback\": {{marketplace_creator_feedback_json}},\n  \"confirm\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/marketplace/feedback/creator",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "marketplace",
+                "feedback",
+                "creator"
+              ]
+            },
+            "description": "Send private feedback directly to a Marketplace creator. Set marketplace_action to /marketplace/feedback/creator for one request. Set confirm to true after reviewing the request."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get('marketplace_action') !== '/marketplace/feedback/creator') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('marketplace_action', '');",
+                  "  pm.variables.set('marketplace_creator_feedback_json', JSON.stringify(pm.variables.get('marketplace_creator_feedback') || ''));",
                   "}"
                 ]
               }

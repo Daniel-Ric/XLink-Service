@@ -96,6 +96,7 @@ export async function exchangeMicrosoftTokenBundle(tokenData, clientId, titleId,
             redeem: redeemToken,
             minecraft: mcToken,
             entity: entityData.EntityToken,
+            entityMaster: masterEntityData.EntityToken,
             sessionTicket: SessionTicket
         })
     });

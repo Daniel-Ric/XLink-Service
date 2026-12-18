@@ -3,6 +3,7 @@ import {fileURLToPath} from "node:url";
 import {env} from "../config/env.js";
 import {addMissingOpenApiOperations} from "./openapiCompleteness.js";
 import {giftingPaths} from "./giftingOpenApi.js";
+import {marketplacePaths} from "./marketplaceOpenApi.js";
 import {messagingPaths} from "./messagingOpenApi.js";
 import {applyInventoryContracts, profileActivityPaths, profileOverviewRequest} from "./profileActivityOpenApi.js";
 
@@ -48,6 +49,8 @@ const options = {
         }, {
             name: "Gifting", description: "Minecraft Marketplace gift checks, purchases and receiving."
         }, {
+            name: "Marketplace", description: "Minecraft Marketplace ratings and private feedback."
+        }, {
             name: "XSAPI", description: "Proof-key, SISU/XAL, NSAL and signed Xbox Services request helpers."
         }, {
             name: "RTA", description: "Xbox Real-Time Activity connection and subscription helpers."
@@ -66,6 +69,11 @@ const options = {
                     in: "header",
                     name: "x-mc-token",
                     description: "Minecraft Authorization Header (\"MCToken …\")"
+                }, MasterEntityToken: {
+                    type: "apiKey",
+                    in: "header",
+                    name: "x-entity-token-master",
+                    description: "PlayFab entityTokenMaster from the same xLink login."
                 }
             }, schemas: {
                 AuthDeviceResponse: {
@@ -184,6 +192,7 @@ const options = {
             }
         }, security: [{BearerAuth: []}], paths: {
             ...giftingPaths,
+            ...marketplacePaths,
             ...messagingPaths,
             ...profileActivityPaths,
             "/auth/browser": {
@@ -399,6 +408,7 @@ function normalizeCombinedSecurity(spec) {
             if (requiredHeaders.has("x-xbl-token")) requirement.XBLToken = [];
             if (requiredHeaders.has("x-xbl-user-token")) requirement.XBLUserToken = [];
             if (requiredHeaders.has("x-mc-token")) requirement.MCToken = [];
+            if (requiredHeaders.has("x-entity-token-master")) requirement.MasterEntityToken = [];
             if (Object.keys(requirement).length > 1) operation.security = [requirement];
         }
     }

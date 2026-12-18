@@ -164,6 +164,8 @@ Client handoff sessions created by `POST /auth/browser/session` use a private, o
 
 API JWTs contain fingerprints of the Xbox, redeem, PlayFab and Minecraft credentials issued with them. Use credentials from the same login. Keep the replacement `jwt` and `mcToken` returned by `POST /minecraft/token` together. `POST /minecraft/token/refresh` also rotates the `sessionTicket`. Existing clients must update the JWT when they replace a Minecraft token. Inventory, wishlist, messaging, gifting and profile reads validate the session binding.
 
+If PlayFab returns a different player ID from the `playFabId` in the JWT, `POST /minecraft/token/refresh` returns HTTP 502 without issuing new credentials. Sign in again to switch accounts.
+
 Microsoft references used for this implementation:
 
 * [Xbox services sign-in for title websites](https://learn.microsoft.com/en-us/xbox/gdk/docs/services/fundamentals/s2s-auth-calls/service-authentication/live-website-authentication): Entra website registration, personal Microsoft accounts, Xbox scopes, Web client secret and the downstream Xbox user-token exchange.
@@ -516,6 +518,58 @@ Production omits both debug routes from Express and OpenAPI. The debug token dec
 > **Security & Headers**: Global `BearerAuth` (JWT) via Swagger; individual endpoints may require Xbox or MC headers as `apiKey` schemes.
 
 ---
+
+### Minecraft Marketplace ratings and feedback
+
+#### Read your ratings
+
+Use `Authorization: Bearer <jwt>` and `x-entity-token-master: <entityTokenMaster>` from the same login. Sending the title player's regular `entityToken` in this header returns HTTP 403. For sessions created before master token binding was added, sign in again or call `POST /auth/refresh` to obtain a new bundle. Refreshing only the JWT preserves the old bindings.
+
+| Method | Path | Additional header | Result |
+|---|---|---|---|
+| GET | `/marketplace/rating/{itemId}` | None | Current rating for one catalog UUID. An empty review returns HTTP 200 with `rating`, `reviewId` and `submitted` set to `null`. |
+| GET | `/marketplace/ratings` | `x-mc-token` | Current ratings for a page of distinct purchased item IDs from your Minecraft inventory. |
+
+Use `GET /marketplace/ratings?limit=25` to start. The limit controls how many item IDs to check per page (1–50, default 25). IDs come from `offerIds` on purchased `Item` entitlements with a positive amount. The service sorts normalized UUIDs and checks up to three in parallel. The first page refreshes the inventory. Later pages can reuse the same session's IDs for up to 60 seconds.
+
+```json
+{
+  "ratings": [
+    {"itemId":"623a4603-adeb-4403-aa60-53e790e1ecdf","rating":5,"reviewId":"example","submitted":"2026-01-03T11:00:00Z"}
+  ],
+  "count": 1,
+  "checked": 25,
+  "unavailableItemIds": [],
+  "failedItemIds": [],
+  "totalItems": 80,
+  "nextCursor": "7452a94f-a827-4b19-aee7-1593ac8ebc94",
+  "retryAfter": null
+}
+```
+
+Pass `nextCursor` as `cursor` until it is `null`, even when `ratings` is empty. A page may end early. `checked` includes successful lookups with no rating. `totalItems` counts eligible inventory IDs. Count distinct `itemId` values in `ratings` across all pages and retry `failedItemIds` individually. Each rating has the same shape as the single-item response. `submitted` is the timestamp supplied by PlayFab when available.
+
+PlayFab can return `ItemNotFound` for IDs still present in the inventory. The single-item route returns HTTP 404 in this case. The list includes those IDs in `unavailableItemIds`. Ratings for unavailable or failed IDs remain unknown. A page where all lookups fail with service errors returns an error.
+
+Run one scan at a time per session. If a partial page includes `retryAfter`, wait that many seconds before continuing. On HTTP 429, honor `Retry-After` when present and retry the same page. This inventory scan cannot recover removed items, previous star values or private feedback messages.
+
+#### Submit ratings and feedback
+
+Use `Authorization: Bearer <jwt>` and the matching `x-mc-token` from the same login. Each submission requires explicit approval and the JSON boolean `confirm: true`. Ratings accept whole numbers from 1 to 5. For ratings and item feedback, use a catalog UUID from `entitlements[].offerIds` in `GET /inventory/minecraft`. xLink verifies that the account owns the item before submitting. For general creator feedback, supply the creator's ID as a string.
+
+| Method | Path | JSON body | Successful response |
+|---|---|---|---|
+| POST | `/marketplace/rating` | `{"itemId":"<uuid>","rating":4,"confirm":true}` | `{"itemId":"<uuid>","rating":4,"submitted":true}` |
+| POST | `/marketplace/feedback` | `{"itemId":"<uuid>","feedbackText":"<item feedback>","confirm":true}` | `{"itemId":"<uuid>","submitted":true}` |
+| POST | `/marketplace/feedback/creator` | `{"creatorId":"master_player_account!<entity ID>","feedback":"<creator feedback>","confirm":true}` | `{"creatorId":"master_player_account!<entity ID>","submitted":true}` |
+
+Use the creator page linked from the item's Store layout. For `CreatorPage_master_player_account!<entity ID>`, remove only `CreatorPage_`. The same identifier can be built from the published catalog item's `CreatorEntity.Type` and `CreatorEntity.Id` joined by `!`. The numeric `DisplayProperties.originalCreatorId` is a different identifier.
+
+Both feedback routes send private messages to the creator. The text stays off the public Marketplace. xLink submits feedback only after the text passes the content check. The Store sets the character limit in `feedbackCharacterLimit`. If the field is missing, xLink uses 500 characters.
+
+A `422` response can mean the text was rejected or the account does not own the item. A `429` response indicates rate limiting. Never retry a submission automatically.
+
+In Postman, fill in the target ID and rating or feedback, then review the request. Set `confirm` to `true` in the body and set the collection variable `marketplace_action` to the exact path, for example `/marketplace/feedback`. Send that request individually. The collection skips these requests by default and clears the permission before sending.
 
 ### Minecraft Marketplace gifting
 

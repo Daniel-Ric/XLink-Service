@@ -84,6 +84,9 @@ async function readPlayFab(path, body, headers, resource, titleId = env.PLAYFAB_
             const retryAfter = Number(err.response.headers?.["retry-after"] ?? err.response.data?.retryAfterSeconds);
             throw tooManyRequests(message, {retryAfter});
         }
+        if (path === "Catalog/GetMyReview" && status === 400 && err.response.data?.errorCode === 1047) {
+            throw notFound("Marketplace item not found in the PlayFab catalog");
+        }
         if (status >= 400 && status < 500) throw badRequest(message);
         throw badGateway(message);
     }
@@ -126,6 +129,24 @@ function playerEntity(entityData) {
         throw badGateway("Invalid PlayFab player entity");
     }
     return {Type, Id};
+}
+
+export async function getPlayFabItemRating(entityTokenMaster, itemId, signal) {
+    const data = await readPlayFab("Catalog/GetMyReview", {ItemId: itemId}, {
+        "X-EntityToken": entityTokenMaster
+    }, "item rating", env.PLAYFAB_TITLE_ID, signal);
+    if (!isRecord(data)) throw badGateway("Invalid PlayFab rating response");
+    const review = data.Review;
+    if (!Object.keys(data).length || review === null) {
+        return {itemId, rating: null, reviewId: null, submitted: null};
+    }
+    if (!isRecord(review) || typeof review.ItemId !== "string" || review.ItemId.toLowerCase() !== itemId ||
+        !Number.isInteger(review.Rating) || review.Rating < 1 || review.Rating > 5 ||
+        (review.ReviewId != null && typeof review.ReviewId !== "string") ||
+        (review.Submitted != null && (typeof review.Submitted !== "string" || !Number.isFinite(Date.parse(review.Submitted))))) {
+        throw badGateway("Invalid PlayFab item rating");
+    }
+    return {itemId, rating: review.Rating, reviewId: review.ReviewId ?? null, submitted: review.Submitted ?? null};
 }
 
 export async function getPlayFabProfileVersion(entityData) {

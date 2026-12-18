@@ -118,6 +118,9 @@ router.post("/token/refresh", jwtMiddleware, asyncHandler(async (req, res) => {
         || typeof PlayFabId !== "string" || !PlayFabId.trim()) {
         throw badGateway("PlayFab returned an invalid login response");
     }
+    if (req.user.playFabId && req.user.playFabId.toUpperCase() !== PlayFabId.toUpperCase()) {
+        throw badGateway("PlayFab returned a different player account");
+    }
     const mcToken = await getMCToken(SessionTicket, {deviceId: value.deviceId, ageRange: value.ageRange});
     if (typeof mcToken !== "string" || !mcToken.trim()) {
         throw badGateway("Minecraft returned an invalid token response");
