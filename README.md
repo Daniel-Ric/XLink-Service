@@ -164,6 +164,8 @@ Client handoff sessions created by `POST /auth/browser/session` use a private, o
 
 API JWTs contain fingerprints of the Xbox, redeem, PlayFab and Minecraft credentials issued with them. Use credentials from the same login. Keep the replacement `jwt` and `mcToken` returned by `POST /minecraft/token` together. `POST /minecraft/token/refresh` also rotates the `sessionTicket`. Existing clients must update the JWT when they replace a Minecraft token. Inventory, wishlist, messaging, gifting and profile reads validate the session binding.
 
+If PlayFab returns a different player ID from the `playFabId` in the JWT, `POST /minecraft/token/refresh` returns HTTP 502 without issuing new credentials. Sign in again to switch accounts.
+
 Microsoft references used for this implementation:
 
 * [Xbox services sign-in for title websites](https://learn.microsoft.com/en-us/xbox/gdk/docs/services/fundamentals/s2s-auth-calls/service-authentication/live-website-authentication): Entra website registration, personal Microsoft accounts, Xbox scopes, Web client secret and the downstream Xbox user-token exchange.

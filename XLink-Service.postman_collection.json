@@ -2349,7 +2349,7 @@
                 "refresh"
               ]
             },
-            "description": "Use the PlayFab XSTS token from the same login to refresh the JWT, PlayFab session ticket and Minecraft token together. The collection replaces credentials only after a complete response."
+            "description": "Use the PlayFab XSTS token from the same login to refresh the JWT, PlayFab session ticket and Minecraft token together. If PlayFab returns a different account from the one in the JWT, the request fails with HTTP 502. Sign in again to switch accounts. The collection replaces credentials only after a complete response."
           },
           "event": [
             {
