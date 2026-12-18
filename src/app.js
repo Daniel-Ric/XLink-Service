@@ -29,6 +29,7 @@ import titlesRoutes from "./routes/titles.routes.js";
 import wishlistRoutes from "./routes/wishlist.routes.js";
 import messagingRoutes from "./routes/messaging.routes.js";
 import giftingRoutes from "./routes/gifting.routes.js";
+import marketplaceRoutes from "./routes/marketplace.routes.js";
 import xsapiRoutes from "./routes/xsapi.routes.js";
 import rtaRoutes from "./routes/rta.routes.js";
 import mpsdRoutes from "./routes/mpsd.routes.js";
@@ -137,6 +138,7 @@ const corsOptions = {
         "x-mc-session-id",
         "session-id",
         "x-entity-token",
+        "x-entity-token-master",
         "x-redeem-token",
         "x-xsapi-proof-key",
         "x-xsapi-xsts-tokens",
@@ -144,7 +146,7 @@ const corsOptions = {
         "x-request-id",
         "x-correlation-id"
     ],
-    exposedHeaders: ["X-Request-Id", "Session-Id", "InventoryETag", "X-UserLists-Version", "X-Heartbeat-After"]
+    exposedHeaders: ["X-Request-Id", "Session-Id", "InventoryETag", "X-UserLists-Version", "X-Heartbeat-After", "Retry-After"]
 };
 
 app.use(cors(corsOptions));
@@ -207,6 +209,7 @@ app.use("/inventory", inventoryRoutes);
 app.use("/wishlist", wishlistRoutes);
 app.use("/messaging", messagingRoutes);
 app.use("/gifting", giftingRoutes);
+app.use("/marketplace", marketplaceRoutes);
 app.use("/xsapi", xsapiRoutes);
 app.use("/rta", rtaRoutes);
 app.use("/mpsd", mpsdRoutes);

@@ -71,6 +71,12 @@
       "type": "string"
     },
     {
+      "key": "entity_token_master",
+      "value": "",
+      "type": "string",
+      "description": "PlayFab entityTokenMaster from the same xLink login."
+    },
+    {
       "key": "gift_quote_id",
       "value": "",
       "type": "string"
@@ -311,6 +317,12 @@
       "value": "",
       "type": "string",
       "description": "Optional opaque continuationToken from the preceding achievements page"
+    },
+    {
+      "key": "marketplace_item_id",
+      "value": "",
+      "type": "string",
+      "description": "Marketplace catalog item UUID for rating or item feedback."
     }
   ],
   "item": [
@@ -484,6 +496,7 @@
                   "pm.collectionVariables.set('x_redeem_token', j.redeemToken || '');",
                   "pm.collectionVariables.set('x_mc_token', j.mcToken || '');",
                   "pm.collectionVariables.set('entity_token', j.entityToken || '');",
+                  "pm.collectionVariables.set('entity_token_master', j.entityTokenMaster || '');",
                   "pm.collectionVariables.set('sessionTicket', j.sessionTicket || '');",
                   "pm.collectionVariables.set('playFabId', j.playFabId || '');",
                   "pm.collectionVariables.set('sample_xuid', j.xuid || '');",
@@ -1580,6 +1593,7 @@
                       "    pm.collectionVariables.set('x_redeem_token', j.redeemToken || '');",
                       "    pm.collectionVariables.set('x_mc_token', j.mcToken || '');",
                       "    pm.collectionVariables.set('entity_token', j.entityToken || '');",
+                      "    pm.collectionVariables.set('entity_token_master', j.entityTokenMaster || '');",
                       "    pm.collectionVariables.set('sessionTicket', j.sessionTicket || '');",
                       "    pm.collectionVariables.set('playFabId', j.playFabId || '');",
                       "    pm.collectionVariables.set('sample_xuid', j.xuid || '');",
@@ -1927,6 +1941,7 @@
                   "    pm.collectionVariables.set('x_redeem_token', j.redeemToken || '');",
                   "    pm.collectionVariables.set('x_mc_token', j.mcToken || '');",
                   "    pm.collectionVariables.set('entity_token', j.entityToken || '');",
+                  "    pm.collectionVariables.set('entity_token_master', j.entityTokenMaster || '');",
                   "    pm.collectionVariables.set('sessionTicket', j.sessionTicket || '');",
                   "    pm.collectionVariables.set('playFabId', j.playFabId || '');",
                   "    pm.collectionVariables.set('sample_xuid', j.xuid || '');",
@@ -2039,6 +2054,7 @@
                   "    pm.collectionVariables.set('x_redeem_token', j.redeemToken || '');",
                   "    pm.collectionVariables.set('x_mc_token', j.mcToken || '');",
                   "    pm.collectionVariables.set('entity_token', j.entityToken || '');",
+                  "    pm.collectionVariables.set('entity_token_master', j.entityTokenMaster || '');",
                   "    pm.collectionVariables.set('sessionTicket', j.sessionTicket || '');",
                   "    pm.collectionVariables.set('playFabId', j.playFabId || '');",
                   "    pm.collectionVariables.set('sample_xuid', j.xuid || '');",
@@ -2104,6 +2120,7 @@
                   "    pm.collectionVariables.set('x_redeem_token', j.redeemToken || '');",
                   "    pm.collectionVariables.set('x_mc_token', j.mcToken || '');",
                   "    pm.collectionVariables.set('entity_token', j.entityToken || '');",
+                  "    pm.collectionVariables.set('entity_token_master', j.entityTokenMaster || '');",
                   "    pm.collectionVariables.set('sessionTicket', j.sessionTicket || '');",
                   "    pm.collectionVariables.set('playFabId', j.playFabId || '');",
                   "    pm.collectionVariables.set('sample_xuid', j.xuid || '');",
@@ -2168,6 +2185,7 @@
                   "    pm.collectionVariables.set('x_redeem_token', j.redeemToken || '');",
                   "    pm.collectionVariables.set('x_mc_token', j.mcToken || '');",
                   "    pm.collectionVariables.set('entity_token', j.entityToken || '');",
+                  "    pm.collectionVariables.set('entity_token_master', j.entityTokenMaster || '');",
                   "    pm.collectionVariables.set('sessionTicket', j.sessionTicket || '');",
                   "    pm.collectionVariables.set('playFabId', j.playFabId || '');",
                   "    pm.collectionVariables.set('sample_xuid', j.xuid || '');",
@@ -5973,6 +5991,79 @@
               }
             }
           ]
+        }
+      ]
+    },
+    {
+      "name": "21) Marketplace Ratings",
+      "description": "Read your own ratings with the bearer JWT and entityTokenMaster from the same login. Listing ratings also needs x-mc-token.",
+      "item": [
+        {
+          "name": "GET /marketplace/rating/{{marketplace_item_id}}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-entity-token-master",
+                "value": "{{entity_token_master}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/marketplace/rating/{{marketplace_item_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "marketplace",
+                "rating",
+                "{{marketplace_item_id}}"
+              ]
+            },
+            "description": "Read the current rating for one catalog item. A null rating means PlayFab returned no review."
+          }
+        },
+        {
+          "name": "GET /marketplace/ratings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-entity-token-master",
+                "value": "{{entity_token_master}}",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/marketplace/ratings?limit=25",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "marketplace",
+                "ratings"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "description": "Maximum catalog IDs to check on this page (1 to 50)."
+                },
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "description": "Enable and insert nextCursor to continue.",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Check one page of distinct purchased items. Count distinct rated item IDs across all pages. PlayFab could not find unavailableItemIds in the catalog. Retry failedItemIds individually. Wait retryAfter seconds when set, then pass nextCursor as cursor until it is null, including after empty pages."
+          }
         }
       ]
     }

@@ -519,6 +519,38 @@ Production omits both debug routes from Express and OpenAPI. The debug token dec
 
 ---
 
+### Minecraft Marketplace ratings
+
+Use `Authorization: Bearer <jwt>` and `x-entity-token-master: <entityTokenMaster>` from the same login. Sending the title player's regular `entityToken` in this header returns HTTP 403. For sessions created before master token binding was added, sign in again or call `POST /auth/refresh` to obtain a new bundle. Refreshing only the JWT preserves the old bindings.
+
+| Method | Path | Additional header | Result |
+|---|---|---|---|
+| GET | `/marketplace/rating/{itemId}` | None | Current rating for one catalog UUID. An empty review returns HTTP 200 with `rating`, `reviewId` and `submitted` set to `null`. |
+| GET | `/marketplace/ratings` | `x-mc-token` | Current ratings for a page of distinct purchased item IDs from your Minecraft inventory. |
+
+Use `GET /marketplace/ratings?limit=25` to start. The limit controls how many item IDs to check per page (1–50, default 25). IDs come from `offerIds` on purchased `Item` entitlements with a positive amount. The service sorts normalized UUIDs and checks up to three in parallel. The first page refreshes the inventory. Later pages can reuse the same session's IDs for up to 60 seconds.
+
+```json
+{
+  "ratings": [
+    {"itemId":"623a4603-adeb-4403-aa60-53e790e1ecdf","rating":5,"reviewId":"example","submitted":"2026-01-03T11:00:00Z"}
+  ],
+  "count": 1,
+  "checked": 25,
+  "unavailableItemIds": [],
+  "failedItemIds": [],
+  "totalItems": 80,
+  "nextCursor": "7452a94f-a827-4b19-aee7-1593ac8ebc94",
+  "retryAfter": null
+}
+```
+
+Pass `nextCursor` as `cursor` until it is `null`, even when `ratings` is empty. A page may end early. `checked` includes successful lookups with no rating. `totalItems` counts eligible inventory IDs. Count distinct `itemId` values in `ratings` across all pages and retry `failedItemIds` individually. Each rating has the same shape as the single-item response. `submitted` is the timestamp supplied by PlayFab when available.
+
+PlayFab can return `ItemNotFound` for IDs still present in the inventory. The single-item route returns HTTP 404 in this case. The list includes those IDs in `unavailableItemIds`. Ratings for unavailable or failed IDs remain unknown. A page where all lookups fail with service errors returns an error.
+
+Run one scan at a time per session. If a partial page includes `retryAfter`, wait that many seconds before continuing. On HTTP 429, honor `Retry-After` when present and retry the same page. This inventory scan cannot recover removed items, previous star values or private feedback messages.
+
 ### Minecraft Marketplace gifting
 
 The [unofficial Bedrock gifting reference](https://github.com/TBQ4416/std/blob/main/GIFTING_API.en2.md) describes the Marketplace protocol. Purchases spend real Minecoins and are final. Only send with explicit user approval.
