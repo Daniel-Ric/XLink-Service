@@ -1,5 +1,36 @@
 # Changelog
 
+## 6.0.0 (2026-12-18)
+
+### Breaking changes
+
+- Reject token refreshes for a different PlayFab account (minecraft) — POST /minecraft/token/refresh returns HTTP 502 if PlayFab returns a different player ID from the one in the JWT. Use the PlayFab token from the same login and sign in again to switch accounts.
+
+### New features
+
+- Read individual ratings and list ratings for owned items (marketplace)
+- Submit confirmed item ratings and private feedback (marketplace)
+
+### Improvements
+
+- Share HTTP requests for store and safety services (marketplace)
+
+### Build and maintenance
+
+- Update Minecraft game version (config)
+
+### API changes
+
+| Method | Endpoint | Change |
+| --- | --- | --- |
+| `GET` | `/marketplace/rating/{itemId}` | Get your current rating for one Marketplace item |
+| `GET` | `/marketplace/ratings` | List your ratings for a page of owned Marketplace items |
+| `POST` | `/marketplace/rating` | Set a star rating for an owned item |
+| `POST` | `/marketplace/feedback` | Send private feedback about an owned item |
+| `POST` | `/marketplace/feedback/creator` | Send private feedback to a creator |
+
+[Full changelog](https://github.com/Daniel-Ric/XLink-Service/compare/v5.0.0...v6.0.0) · [API documentation](https://github.com/Daniel-Ric/XLink-Service/blob/v6.0.0/README.md) · [Postman collection](https://github.com/Daniel-Ric/XLink-Service/blob/v6.0.0/XLink-Service.postman_collection.json)
+
 ## 5.0.0 (2026-12-17)
 
 ### Breaking changes
