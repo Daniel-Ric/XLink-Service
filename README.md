@@ -519,7 +519,9 @@ Production omits both debug routes from Express and OpenAPI. The debug token dec
 
 ---
 
-### Minecraft Marketplace ratings
+### Minecraft Marketplace ratings and feedback
+
+#### Read your ratings
 
 Use `Authorization: Bearer <jwt>` and `x-entity-token-master: <entityTokenMaster>` from the same login. Sending the title player's regular `entityToken` in this header returns HTTP 403. For sessions created before master token binding was added, sign in again or call `POST /auth/refresh` to obtain a new bundle. Refreshing only the JWT preserves the old bindings.
 
@@ -550,6 +552,24 @@ Pass `nextCursor` as `cursor` until it is `null`, even when `ratings` is empty. 
 PlayFab can return `ItemNotFound` for IDs still present in the inventory. The single-item route returns HTTP 404 in this case. The list includes those IDs in `unavailableItemIds`. Ratings for unavailable or failed IDs remain unknown. A page where all lookups fail with service errors returns an error.
 
 Run one scan at a time per session. If a partial page includes `retryAfter`, wait that many seconds before continuing. On HTTP 429, honor `Retry-After` when present and retry the same page. This inventory scan cannot recover removed items, previous star values or private feedback messages.
+
+#### Submit ratings and feedback
+
+Use `Authorization: Bearer <jwt>` and the matching `x-mc-token` from the same login. Each submission requires explicit approval and the JSON boolean `confirm: true`. Ratings accept whole numbers from 1 to 5. For ratings and item feedback, use a catalog UUID from `entitlements[].offerIds` in `GET /inventory/minecraft`. xLink verifies that the account owns the item before submitting. For general creator feedback, supply the creator's ID as a string.
+
+| Method | Path | JSON body | Successful response |
+|---|---|---|---|
+| POST | `/marketplace/rating` | `{"itemId":"<uuid>","rating":4,"confirm":true}` | `{"itemId":"<uuid>","rating":4,"submitted":true}` |
+| POST | `/marketplace/feedback` | `{"itemId":"<uuid>","feedbackText":"<item feedback>","confirm":true}` | `{"itemId":"<uuid>","submitted":true}` |
+| POST | `/marketplace/feedback/creator` | `{"creatorId":"master_player_account!<entity ID>","feedback":"<creator feedback>","confirm":true}` | `{"creatorId":"master_player_account!<entity ID>","submitted":true}` |
+
+Use the creator page linked from the item's Store layout. For `CreatorPage_master_player_account!<entity ID>`, remove only `CreatorPage_`. The same identifier can be built from the published catalog item's `CreatorEntity.Type` and `CreatorEntity.Id` joined by `!`. The numeric `DisplayProperties.originalCreatorId` is a different identifier.
+
+Both feedback routes send private messages to the creator. The text stays off the public Marketplace. xLink submits feedback only after the text passes the content check. The Store sets the character limit in `feedbackCharacterLimit`. If the field is missing, xLink uses 500 characters.
+
+A `422` response can mean the text was rejected or the account does not own the item. A `429` response indicates rate limiting. Never retry a submission automatically.
+
+In Postman, fill in the target ID and rating or feedback, then review the request. Set `confirm` to `true` in the body and set the collection variable `marketplace_action` to the exact path, for example `/marketplace/feedback`. Send that request individually. The collection skips these requests by default and clears the permission before sending.
 
 ### Minecraft Marketplace gifting
 

@@ -5,13 +5,17 @@ import {jwtMiddleware} from "../utils/jwt.js";
 import {asyncHandler, responseSignal} from "../utils/async.js";
 import {assertTokenBinding} from "../utils/tokenBinding.js";
 import {badRequest} from "../utils/httpError.js";
-import {getItemRatings} from "../services/marketplace.service.js";
+import {getItemRatings, submitCreatorFeedback, submitItemFeedback, submitItemRating} from "../services/marketplace.service.js";
 import {getPlayFabItemRating} from "../services/playfab.service.js";
 
 const router = express.Router();
 const catalogId = Joi.string().length(36).guid({separator: "-"}).lowercase().invalid("00000000-0000-0000-0000-000000000000");
 const itemId = catalogId.required();
 const ratingsQuery = Joi.object({cursor: catalogId, limit: Joi.number().integer().min(1).max(50).default(25)});
+const creatorId = Joi.string().pattern(/^master_player_account![A-F0-9]{1,16}$/).required();
+const rating = Joi.number().integer().min(1).max(5).strict().required();
+const feedback = Joi.string().trim().required();
+const confirm = Joi.boolean().valid(true).strict().required();
 
 router.use(jwtMiddleware);
 
@@ -20,6 +24,17 @@ function marketplaceToken(req, header, kind) {
     if (!token) throw badRequest(`Missing ${header} header`);
     assertTokenBinding(req.user, kind, token);
     return token;
+}
+
+function marketplaceHandler(action, fields) {
+    const schema = Joi.object({...fields, confirm});
+    return asyncHandler(async (req, res) => {
+        const mcToken = marketplaceToken(req, "x-mc-token", "minecraft");
+
+        const {value, error} = schema.validate(req.body ?? {});
+        if (error) throw badRequest(error.message);
+        res.json(await action(mcToken, value));
+    });
 }
 
 function ratingHandler(action) {
@@ -49,5 +64,9 @@ router.get("/ratings", ratingHandler((req, master, signal) => {
     if (error) throw badRequest(error.message);
     return getItemRatings(mcToken, master, value, signal);
 }));
+
+router.post("/rating", marketplaceHandler(submitItemRating, {itemId, rating}));
+router.post("/feedback", marketplaceHandler(submitItemFeedback, {itemId, feedbackText: feedback}));
+router.post("/feedback/creator", marketplaceHandler(submitCreatorFeedback, {creatorId, feedback}));
 
 export default router;

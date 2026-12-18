@@ -49,7 +49,7 @@ const options = {
         }, {
             name: "Gifting", description: "Minecraft Marketplace gift checks, purchases and receiving."
         }, {
-            name: "Marketplace", description: "Minecraft Marketplace ratings."
+            name: "Marketplace", description: "Minecraft Marketplace ratings and private feedback."
         }, {
             name: "XSAPI", description: "Proof-key, SISU/XAL, NSAL and signed Xbox Services request helpers."
         }, {

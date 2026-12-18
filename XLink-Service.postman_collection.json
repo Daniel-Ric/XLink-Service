@@ -323,6 +323,36 @@
       "value": "",
       "type": "string",
       "description": "Marketplace catalog item UUID for rating or item feedback."
+    },
+    {
+      "key": "marketplace_creator_id",
+      "value": "",
+      "type": "string",
+      "description": "Store creator ID in the form master_player_account!<entity ID>. Remove only CreatorPage_ from the Store page link."
+    },
+    {
+      "key": "marketplace_rating",
+      "value": "4",
+      "type": "string",
+      "description": "Whole number from 1 to 5. Review the star rating before submitting."
+    },
+    {
+      "key": "marketplace_item_feedback",
+      "value": "",
+      "type": "string",
+      "description": "Private feedback about the selected item."
+    },
+    {
+      "key": "marketplace_creator_feedback",
+      "value": "",
+      "type": "string",
+      "description": "Private feedback for the selected creator."
+    },
+    {
+      "key": "marketplace_action",
+      "value": "",
+      "type": "string",
+      "description": "One-time permission for one exact path, e.g. /marketplace/feedback. Leave empty to skip all three requests."
     }
   ],
   "item": [
@@ -5995,8 +6025,8 @@
       ]
     },
     {
-      "name": "21) Marketplace Ratings",
-      "description": "Read your own ratings with the bearer JWT and entityTokenMaster from the same login. Listing ratings also needs x-mc-token.",
+      "name": "21) Marketplace Ratings and Feedback",
+      "description": "Read your own ratings with the bearer JWT and entityTokenMaster from the same login. Listing ratings also needs x-mc-token. For submissions, review the target and content, set confirm to true and set marketplace_action to the exact POST path. The permission is cleared before sending. Never retry submissions automatically.",
       "item": [
         {
           "name": "GET /marketplace/rating/{{marketplace_item_id}}",
@@ -6064,6 +6094,168 @@
             },
             "description": "Check one page of distinct purchased items. Count distinct rated item IDs across all pages. PlayFab could not find unavailableItemIds in the catalog. Retry failedItemIds individually. Wait retryAfter seconds when set, then pass nextCursor as cursor until it is null, including after empty pages."
           }
+        },
+        {
+          "name": "POST /marketplace/rating",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"itemId\": \"{{marketplace_item_id}}\",\n  \"rating\": {{marketplace_rating}},\n  \"confirm\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/marketplace/rating",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "marketplace",
+                "rating"
+              ]
+            },
+            "description": "Submit a star rating from 1 to 5 for a Marketplace item. Set marketplace_action to /marketplace/rating for one request. Set confirm to true after reviewing the request."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get('marketplace_action') !== '/marketplace/rating') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('marketplace_action', '');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /marketplace/feedback",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"itemId\": \"{{marketplace_item_id}}\",\n  \"feedbackText\": {{marketplace_item_feedback_json}},\n  \"confirm\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/marketplace/feedback",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "marketplace",
+                "feedback"
+              ]
+            },
+            "description": "Send private feedback about a Marketplace item to its creator. Set marketplace_action to /marketplace/feedback for one request. Set confirm to true after reviewing the request."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get('marketplace_action') !== '/marketplace/feedback') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('marketplace_action', '');",
+                  "  pm.variables.set('marketplace_item_feedback_json', JSON.stringify(pm.variables.get('marketplace_item_feedback') || ''));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /marketplace/feedback/creator",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-mc-token",
+                "value": "{{x_mc_token}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"creatorId\": \"{{marketplace_creator_id}}\",\n  \"feedback\": {{marketplace_creator_feedback_json}},\n  \"confirm\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/marketplace/feedback/creator",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "marketplace",
+                "feedback",
+                "creator"
+              ]
+            },
+            "description": "Send private feedback directly to a Marketplace creator. Set marketplace_action to /marketplace/feedback/creator for one request. Set confirm to true after reviewing the request."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get('marketplace_action') !== '/marketplace/feedback/creator') {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('marketplace_action', '');",
+                  "  pm.variables.set('marketplace_creator_feedback_json', JSON.stringify(pm.variables.get('marketplace_creator_feedback') || ''));",
+                  "}"
+                ]
+              }
+            }
+          ]
         }
       ]
     }
