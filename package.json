@@ -21,12 +21,12 @@
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.6",
     "helmet": "^9.0.0",
-    "inquirer": "^15.0.0",
+    "inquirer": "^16.0.1",
     "joi": "^18.3.2",
     "jsonwebtoken": "^9.0.2",
     "lru-cache": "^11.6.0",
     "swagger-jsdoc": "^6.3.0",
     "swagger-ui-express": "^5.0.1",
-    "ws": "^8.23.2"
+    "ws": "^8.23.3"
   }
 }
