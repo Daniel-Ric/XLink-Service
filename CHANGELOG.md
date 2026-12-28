@@ -1,5 +1,18 @@
 # Changelog
 
+## 6.0.1 (2026-12-28)
+
+### Dependencies
+
+| Package | Previous | Updated |
+| --- | --- | --- |
+| `axios` | `1.22.0` | `1.23.0` |
+| `inquirer` | `15.0.0` | `16.0.2` |
+| `lru-cache` | `11.6.0` | `11.6.6` |
+| `ws` | `8.23.2` | `8.23.4` |
+
+[Full changelog](https://github.com/Daniel-Ric/XLink-Service/compare/v6.0.0...v6.0.1) · [API documentation](https://github.com/Daniel-Ric/XLink-Service/blob/v6.0.1/README.md) · [Postman collection](https://github.com/Daniel-Ric/XLink-Service/blob/v6.0.1/XLink-Service.postman_collection.json)
+
 ## 6.0.0 (2026-12-18)
 
 ### Breaking changes
