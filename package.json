@@ -13,7 +13,7 @@
   },
   "private": true,
   "dependencies": {
-    "axios": "^1.22.0",
+    "axios": "^1.23.0",
     "chalk": "^6.0.1",
     "compression": "^1.8.2",
     "cors": "^2.8.5",
@@ -21,12 +21,12 @@
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.6",
     "helmet": "^9.0.0",
-    "inquirer": "^15.0.0",
+    "inquirer": "^16.0.2",
     "joi": "^18.3.2",
     "jsonwebtoken": "^9.0.2",
-    "lru-cache": "^11.6.0",
+    "lru-cache": "^11.6.6",
     "swagger-jsdoc": "^6.3.0",
     "swagger-ui-express": "^5.0.1",
-    "ws": "^8.23.2"
+    "ws": "^8.23.4"
   }
 }
